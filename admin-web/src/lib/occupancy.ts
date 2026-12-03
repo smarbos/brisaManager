@@ -27,6 +27,39 @@ export function addDays(key: DayKey, days: number): DayKey {
   return new Date(keyToTime(key) + days * MS_PER_DAY).toISOString().slice(0, 10);
 }
 
+// A late check-out ("2026-12-01T15:00:00.000Z") is wall-clock time at the house stored with UTC
+// components, so its day and time are read straight off the string, never through a timezone.
+function lateCheckOutAt(reservation: Reservation): string | null {
+  return reservation.lateCheckOutAt ?? null;
+}
+
+// The day the guest actually leaves: the late check-out's day when there is one, else checkOut.
+// Never earlier than checkOut, in case a channel re-scan moved checkOut past an old late
+// check-out.
+export function departureKey(reservation: Reservation): DayKey {
+  const checkOut = dayKey(reservation.checkOut);
+  const late = lateCheckOutAt(reservation);
+  if (!late) return checkOut;
+  const lateDay = late.slice(0, 10);
+  return lateDay > checkOut ? lateDay : checkOut;
+}
+
+// "15:00" when the guest has a late check-out, else null.
+export function lateCheckOutTime(reservation: Reservation): string | null {
+  const late = lateCheckOutAt(reservation);
+  if (!late || late.slice(0, 10) < dayKey(reservation.checkOut)) return null;
+  return late.slice(11, 16);
+}
+
+// How far into the departure day the guest leaves, 0–1: their late check-out time, else the
+// middle of the day (guests normally leave in the morning).
+export function departureDayFraction(reservation: Reservation): number {
+  const time = lateCheckOutTime(reservation);
+  if (!time) return 0.5;
+  const [hours, minutes] = time.split(':').map(Number);
+  return (hours * 60 + minutes) / (24 * 60);
+}
+
 // Whole days from `from` to `to` (negative when `to` is earlier).
 export function daysBetween(from: DayKey, to: DayKey): number {
   return Math.round((keyToTime(to) - keyToTime(from)) / MS_PER_DAY);
@@ -72,12 +105,15 @@ export function nightsLabel(nights: number): string {
 export function occupyingReservations(reservations: Reservation[]): Reservation[] {
   return reservations
     .filter((r) => r.status !== 'CANCELLED')
-    .sort((a, b) => a.checkIn.localeCompare(b.checkIn) || a.checkOut.localeCompare(b.checkOut));
+    .sort((a, b) => a.checkIn.localeCompare(b.checkIn) || departureKey(a).localeCompare(departureKey(b)));
 }
 
 export interface CleaningWindow {
   // The first day the house is empty and can be cleaned.
   from: DayKey;
+  // The guest whose departure opens the window (to show a late check-out), or null when the
+  // house is already empty.
+  after: Reservation | null;
   // The day the next guest arrives, or null when nobody is booked yet.
   until: DayKey | null;
   // Nights the house stays empty in between; 0 is a same-day turnover. null when open-ended.
@@ -99,22 +135,27 @@ export interface OccupancySnapshot {
 
 export function getOccupancySnapshot(reservations: Reservation[], today: DayKey): OccupancySnapshot {
   const stays = occupyingReservations(reservations);
-  const current = stays.find((r) => dayKey(r.checkIn) <= today && today < dayKey(r.checkOut)) ?? null;
-  const departingToday = stays.find((r) => dayKey(r.checkOut) === today) ?? null;
+  const current = stays.find((r) => dayKey(r.checkIn) <= today && today < departureKey(r)) ?? null;
+  const departingToday = stays.find((r) => departureKey(r) === today) ?? null;
   const arrivingToday = stays.find((r) => dayKey(r.checkIn) === today) ?? null;
   const next = stays.find((r) => dayKey(r.checkIn) > today) ?? null;
 
   let from: DayKey;
   let until: DayKey | null;
+  let after: Reservation | null;
   if (departingToday && arrivingToday) {
     from = today;
     until = today;
+    after = departingToday;
   } else if (current) {
-    from = dayKey(current.checkOut);
+    from = departureKey(current);
     until = stays.map((r) => dayKey(r.checkIn)).find((checkIn) => checkIn >= from) ?? null;
+    after = current;
   } else {
     from = today;
     until = next ? dayKey(next.checkIn) : null;
+    // A guest who already left today doesn't hold up the cleaning, unless they leave late.
+    after = departingToday && lateCheckOutTime(departingToday) ? departingToday : null;
   }
 
   return {
@@ -123,7 +164,7 @@ export function getOccupancySnapshot(reservations: Reservation[], today: DayKey)
     departingToday,
     arrivingToday,
     next,
-    cleaning: { from, until, freeNights: until === null ? null : daysBetween(from, until) },
+    cleaning: { from, after, until, freeNights: until === null ? null : daysBetween(from, until) },
   };
 }
 
@@ -140,8 +181,8 @@ export function getMovements(reservations: Reservation[], from: DayKey, days: nu
   const movements: Movement[] = [];
   for (const reservation of occupyingReservations(reservations)) {
     const checkIn = dayKey(reservation.checkIn);
-    const checkOut = dayKey(reservation.checkOut);
-    if (checkOut >= from && checkOut <= to) movements.push({ date: checkOut, kind: 'out', reservation });
+    const departure = departureKey(reservation);
+    if (departure >= from && departure <= to) movements.push({ date: departure, kind: 'out', reservation });
     if (checkIn >= from && checkIn <= to) movements.push({ date: checkIn, kind: 'in', reservation });
   }
   return movements.sort((a, b) => a.date.localeCompare(b.date) || (a.kind === b.kind ? 0 : a.kind === 'out' ? -1 : 1));
@@ -161,7 +202,7 @@ export function assignLanes(reservations: Reservation[]): { stays: LanedStay[]; 
     const checkIn = dayKey(reservation.checkIn);
     let lane = laneEnds.findIndex((end) => end <= checkIn);
     if (lane === -1) lane = laneEnds.length;
-    laneEnds[lane] = dayKey(reservation.checkOut);
+    laneEnds[lane] = departureKey(reservation);
     return { reservation, lane };
   });
   return { stays, laneCount: Math.max(1, laneEnds.length) };

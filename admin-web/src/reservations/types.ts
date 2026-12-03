@@ -40,6 +40,9 @@ export interface Reservation extends DocumentFields {
   guestEmail?: string | null;
   checkIn: string;
   checkOut: string;
+  // A late check-out agreed with the guest: the property's wall-clock day and time, stored with
+  // UTC components ("2026-12-01T15:00:00.000Z" means 15:00 at the house). See lib/occupancy.ts.
+  lateCheckOutAt?: string | null;
   paxCount: number;
   source: ReservationSource;
   externalReference?: string;

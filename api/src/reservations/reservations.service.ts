@@ -12,6 +12,12 @@ import { checkinLinkMessage, depositReminderMessage } from '../whatsapp/whatsapp
 import { normalizePhoneForWhatsapp } from '../whatsapp/phone-normalizer';
 import { diffReservationFields, reservationFieldLabel } from './reservation-field-changes';
 import { defaultPaymentRequests } from './payment-requests';
+import {
+  LATE_CHECK_OUT_BEFORE_CHECK_OUT_MESSAGE,
+  LATE_CHECK_OUT_FORMAT_MESSAGE,
+  isLateCheckOutBeforeCheckOut,
+  parseLateCheckOut,
+} from './late-check-out';
 import { CreateReservationDto, GUEST_CONTACT_REQUIRED_MESSAGE } from './dto/create-reservation.dto';
 import { UpdateReservationDto } from './dto/update-reservation.dto';
 import { QueryReservationDto } from './dto/query-reservation.dto';
@@ -72,8 +78,28 @@ export class ReservationsService {
     }
   }
 
+  // The late check-out an edit or a new reservation ends up with: undefined leaves it as it is,
+  // null clears it. Throws a 400 when it's not a real date and time, or when its day is before
+  // the check-out the reservation ends up with (including when only checkOut moved past it).
+  private resolveLateCheckOut(
+    value: string | null | undefined,
+    current: Date | null,
+    checkOut: Date,
+  ): Date | null | undefined {
+    if (value === undefined && !current) return undefined;
+    const lateCheckOut = value === undefined ? current : value === null ? null : parseLateCheckOut(value);
+    if (value && !lateCheckOut) {
+      throw new BadRequestException(LATE_CHECK_OUT_FORMAT_MESSAGE);
+    }
+    if (lateCheckOut && isLateCheckOutBeforeCheckOut(lateCheckOut, checkOut)) {
+      throw new BadRequestException(LATE_CHECK_OUT_BEFORE_CHECK_OUT_MESSAGE);
+    }
+    return value === undefined ? undefined : lateCheckOut;
+  }
+
   async create(dto: CreateReservationDto, actor?: string | null) {
     this.validateDates(dto.checkIn, dto.checkOut);
+    const lateCheckOutAt = this.resolveLateCheckOut(dto.lateCheckOutAt, null, new Date(dto.checkOut)) ?? null;
     const { notifyGuest = true, ...reservationFields } = dto;
     const { document: documentFields, rest } = splitDocumentFields(reservationFields);
     const document = this.normalizeStaffDocument(documentFields);
@@ -85,6 +111,7 @@ export class ReservationsService {
         ...(document ? this.documentCrypto.encode(document) : {}),
         checkIn: new Date(dto.checkIn),
         checkOut: new Date(dto.checkOut),
+        lateCheckOutAt,
         externalReference: dto.externalReference?.trim() ? dto.externalReference.trim() : null,
       },
     });
@@ -310,6 +337,11 @@ export class ReservationsService {
     if (dto.checkIn && dto.checkOut) {
       this.validateDates(dto.checkIn, dto.checkOut);
     }
+    const lateCheckOutAt = this.resolveLateCheckOut(
+      dto.lateCheckOutAt,
+      existing.lateCheckOutAt,
+      dto.checkOut ? new Date(dto.checkOut) : existing.checkOut,
+    );
 
     // "At least one way to reach the guest" is checked on the result of an edit that touches
     // the email or phone (whatever it sets, else what's already stored). An edit that leaves
@@ -336,6 +368,7 @@ export class ReservationsService {
         ...documentData,
         checkIn: dto.checkIn ? new Date(dto.checkIn) : undefined,
         checkOut: dto.checkOut ? new Date(dto.checkOut) : undefined,
+        lateCheckOutAt,
         externalReference: normalizedExternalReference,
       },
     });
@@ -343,7 +376,11 @@ export class ReservationsService {
     // Diff against the exact same normalized values just written, not the raw dto, so a
     // no-op edit (e.g. re-submitting the same externalReference with different whitespace)
     // is never recorded as a change.
-    const changes = diffReservationFields(existing, { ...rest, externalReference: normalizedExternalReference });
+    const changes = diffReservationFields(existing, {
+      ...rest,
+      externalReference: normalizedExternalReference,
+      lateCheckOutAt,
+    });
     for (const change of changes) {
       await this.eventsService.record(
         id,

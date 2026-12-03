@@ -22,7 +22,7 @@ describe('ReservationFormPage', () => {
     fireEvent.change(screen.getByLabelText(/email del huésped/i), { target: { value: 'jane@example.com' } });
     fireEvent.change(screen.getByLabelText(/teléfono del huésped/i), { target: { value: '+5491100000000' } });
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
     fireEvent.change(screen.getByLabelText(/monto total/i), { target: { value: '100000' } });
     fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
 
@@ -47,7 +47,7 @@ describe('ReservationFormPage', () => {
     fireEvent.change(screen.getByLabelText(/nombre del huésped/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/email del huésped/i), { target: { value: 'jane@example.com' } });
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
     fireEvent.change(screen.getByLabelText(/monto total/i), { target: { value: '100000' } });
     fireEvent.change(screen.getByLabelText(/tipo de documento/i), { target: { value: 'PASAPORTE' } });
     fireEvent.change(screen.getByLabelText(/país emisor/i), { target: { value: 'ES' } });
@@ -75,7 +75,7 @@ describe('ReservationFormPage', () => {
     fireEvent.change(screen.getByLabelText(/nombre del huésped/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/email del huésped/i), { target: { value: 'jane@example.com' } });
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
     fireEvent.change(screen.getByLabelText(/monto total/i), { target: { value: '100000' } });
     fireEvent.change(screen.getByLabelText(/número de documento/i), { target: { value: '12' } });
     fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
@@ -232,7 +232,7 @@ describe('ReservationFormPage', () => {
     fireEvent.change(screen.getByLabelText(/email del huésped/i), { target: { value: 'jane@example.com' } });
     fireEvent.change(screen.getByLabelText(/teléfono del huésped/i), { target: { value: '+5491100000000' } });
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
     fireEvent.change(screen.getByLabelText(/monto total/i), { target: { value: '145.80' } });
     fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
 
@@ -255,7 +255,7 @@ describe('ReservationFormPage', () => {
     fireEvent.change(screen.getByLabelText(/nombre del huésped/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/teléfono del huésped/i), { target: { value: '123' } });
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
     fireEvent.change(screen.getByLabelText(/monto total/i), { target: { value: '100000' } });
     fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
 
@@ -273,7 +273,7 @@ describe('ReservationFormPage', () => {
     );
     fireEvent.change(screen.getByLabelText(/nombre del huésped/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
     fireEvent.change(screen.getByLabelText(/monto total/i), { target: { value: '100000' } });
   }
 
@@ -889,7 +889,7 @@ describe('ReservationFormPage', () => {
     );
 
     fireEvent.change(screen.getByLabelText(/check-in/i), { target: { value: '2026-01-10' } });
-    fireEvent.change(screen.getByLabelText(/check-out/i), { target: { value: '2026-01-15' } });
+    fireEvent.change(screen.getByLabelText(/^check-out/i), { target: { value: '2026-01-15' } });
 
     await waitFor(() => expect(overlapSpy).toHaveBeenCalledWith('2026-01-10', '2026-01-15', undefined));
     expect(await screen.findByText(/other guest/i)).toBeInTheDocument();
@@ -1329,5 +1329,72 @@ describe('ReservationFormPage', () => {
 
       expect(screen.queryByRole('button', { name: /enviar pedido de pago/i })).not.toBeInTheDocument();
     });
+  });
+});
+
+describe('ReservationFormPage late check-out', () => {
+  const stored = {
+    id: '1',
+    guestName: 'Jane Doe',
+    guestEmail: 'jane@example.com',
+    checkIn: '2026-01-10T00:00:00.000Z',
+    checkOut: '2026-01-15T00:00:00.000Z',
+    paxCount: 2,
+    source: 'DIRECT',
+    totalAmount: 100000,
+    currency: 'ARS',
+    status: 'CONFIRMED',
+    confirmationToken: 'tok-1',
+    askForPayment: false,
+    askForDeposit: false,
+  };
+
+  function renderEdit(reservation: object) {
+    vi.spyOn(reservationsApi, 'getReservation').mockResolvedValue(reservation as never);
+    vi.spyOn(reservationsApi, 'listReservationEvents').mockResolvedValue([]);
+    vi.spyOn(reservationImagesApi, 'listReservationImages').mockResolvedValue([]);
+    vi.spyOn(outboundEmailsApi, 'listOutboundEmails').mockResolvedValue([]);
+    render(
+      <MemoryRouter initialEntries={['/reservations/1']}>
+        <Routes>
+          <Route path="/reservations/:id" element={<ReservationFormPage />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+  }
+
+  it('shows a stored late check-out as the house time and sends it back unchanged', async () => {
+    const updateSpy = vi.spyOn(reservationsApi, 'updateReservation').mockResolvedValue({ id: '1' } as never);
+    renderEdit({ ...stored, lateCheckOutAt: '2026-01-15T15:30:00.000Z' });
+
+    await waitFor(() => expect(screen.getByLabelText(/late check-out/i)).toHaveValue('2026-01-15T15:30'));
+    fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalled());
+    expect(updateSpy.mock.calls[0][1].lateCheckOutAt).toBe('2026-01-15T15:30');
+  });
+
+  it('sends an empty value after Quitar, which clears it', async () => {
+    const updateSpy = vi.spyOn(reservationsApi, 'updateReservation').mockResolvedValue({ id: '1' } as never);
+    renderEdit({ ...stored, lateCheckOutAt: '2026-01-15T15:30:00.000Z' });
+
+    fireEvent.click(await screen.findByRole('button', { name: /quitar/i }));
+    expect(screen.getByLabelText(/late check-out/i)).toHaveValue('');
+    fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
+
+    await waitFor(() => expect(updateSpy).toHaveBeenCalled());
+    expect(updateSpy.mock.calls[0][1].lateCheckOutAt).toBe('');
+  });
+
+  it('blocks a late check-out before the check-out day', async () => {
+    const updateSpy = vi.spyOn(reservationsApi, 'updateReservation');
+    renderEdit(stored);
+
+    await waitFor(() => expect(screen.getByLabelText(/^check-out/i)).toHaveValue('2026-01-15'));
+    fireEvent.change(screen.getByLabelText(/late check-out/i), { target: { value: '2026-01-14T15:00' } });
+    fireEvent.click(screen.getByRole('button', { name: /guardar/i }));
+
+    expect(await screen.findByText(/no puede ser antes del día de check-out/i)).toBeInTheDocument();
+    expect(updateSpy).not.toHaveBeenCalled();
   });
 });

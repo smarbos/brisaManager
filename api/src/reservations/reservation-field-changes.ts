@@ -1,3 +1,5 @@
+import { formatLateCheckOut } from './late-check-out';
+
 // Shared by ReservationsService.update() (staff edits via the admin app) and
 // ChannelImportService.updateFromRescan() (Booking.com/Airbnb re-scrapes) — both paths can
 // change price, dates, and guest contact info, and both need the same FIELD_CHANGED
@@ -9,6 +11,7 @@ const FIELD_LABELS: Record<string, string> = {
   guestEmail: 'Email del huésped',
   checkIn: 'Check-in',
   checkOut: 'Check-out',
+  lateCheckOutAt: 'Late check-out',
   paxCount: 'Cantidad de pasajeros',
   source: 'Canal',
   externalReference: 'Referencia externa',
@@ -40,6 +43,7 @@ export interface ReservationSnapshot {
   guestEmail: string | null;
   checkIn: Date;
   checkOut: Date;
+  lateCheckOutAt?: Date | null;
   paxCount: number;
   source: string;
   externalReference: string | null;
@@ -60,6 +64,8 @@ export interface ReservationFieldInput {
   guestEmail?: string | null;
   checkIn?: string;
   checkOut?: string;
+  // Already parsed (see late-check-out.ts); null clears it.
+  lateCheckOutAt?: Date | null;
   paxCount?: number;
   source?: string;
   externalReference?: string | null;
@@ -112,6 +118,10 @@ export function diffReservationFields(
     if (oldIso !== next.checkOut) {
       changes.push({ field: 'checkOut', oldValue: oldIso, newValue: next.checkOut });
     }
+  }
+
+  if (next.lateCheckOutAt !== undefined) {
+    addString('lateCheckOutAt', formatLateCheckOut(existing.lateCheckOutAt), formatLateCheckOut(next.lateCheckOutAt));
   }
 
   if (next.paxCount !== undefined && existing.paxCount !== next.paxCount) {

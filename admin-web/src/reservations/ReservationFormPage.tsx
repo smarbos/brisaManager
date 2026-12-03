@@ -61,6 +61,8 @@ const emptyForm = {
   guestEmail: '',
   checkIn: '',
   checkOut: '',
+  // "YYYY-MM-DDTHH:mm" as a datetime-local input holds it; '' means no late check-out.
+  lateCheckOutAt: '',
   paxCount: 1,
   source: 'DIRECT' as ReservationSource,
   externalReference: '',
@@ -194,6 +196,7 @@ export function ReservationFormPage() {
   const [form, setForm] = useState(emptyForm);
   const [error, setError] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [lateCheckOutError, setLateCheckOutError] = useState<string | null>(null);
   const [documentError, setDocumentError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
@@ -237,6 +240,9 @@ export function ReservationFormPage() {
           guestPhone: reservation.guestPhone ?? '',
           checkIn: reservation.checkIn.slice(0, 10),
           checkOut: reservation.checkOut.slice(0, 10),
+          // Stored as wall-clock time with UTC components, so the string already reads as the
+          // house's day and time.
+          lateCheckOutAt: reservation.lateCheckOutAt ? reservation.lateCheckOutAt.slice(0, 16) : '',
           totalAmount: Number(reservation.totalAmount),
           // The detail response carries the decrypted document — shown for editing.
           documentType: reservation.document?.type ?? reservation.documentType ?? 'DNI',
@@ -461,6 +467,11 @@ export function ReservationFormPage() {
       return;
     }
     setPhoneError(null);
+    if (form.lateCheckOutAt && form.checkOut && form.lateCheckOutAt.slice(0, 10) < form.checkOut) {
+      setLateCheckOutError('El late check-out no puede ser antes del día de check-out.');
+      return;
+    }
+    setLateCheckOutError(null);
     // The document is optional for staff, but when entered it follows the check-in rules.
     const rawDocumentNumber = form.documentNumber.trim();
     const invalidDocument = rawDocumentNumber
@@ -650,6 +661,34 @@ export function ReservationFormPage() {
               onChange={(e) => setForm({ ...form, checkOut: e.target.value })}
               required
             />
+          </FormField>
+          <FormField label="Late check-out (opcional)" error={lateCheckOutError}>
+            <div className="flex gap-2">
+              <Input
+                type="datetime-local"
+                value={form.lateCheckOutAt}
+                onChange={(e) => {
+                  setForm({ ...form, lateCheckOutAt: e.target.value });
+                  setLateCheckOutError(null);
+                }}
+              />
+              {form.lateCheckOutAt && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setForm({ ...form, lateCheckOutAt: '' });
+                    setLateCheckOutError(null);
+                  }}
+                >
+                  Quitar
+                </Button>
+              )}
+            </div>
+            <span className="text-xs font-normal text-text-muted">
+              Día y hora en que se va el huésped, si acordaron que salga más tarde. Se muestra en Hoy y en la línea de
+              tiempo.
+            </span>
           </FormField>
           <FormField label="Huéspedes">
             <Input

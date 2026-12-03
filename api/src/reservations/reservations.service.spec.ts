@@ -1084,4 +1084,113 @@ describe('ReservationsService', () => {
       expect(whatsappService.sendTemplate).not.toHaveBeenCalled();
     });
   });
+
+  describe('late check-out', () => {
+    const stored = {
+      id: '1',
+      ...validDto,
+      checkIn: new Date('2026-01-10T00:00:00.000Z'),
+      checkOut: new Date('2026-01-15T00:00:00.000Z'),
+      lateCheckOutAt: null as Date | null,
+    };
+
+    it('stores the wall-clock time with UTC components on create', async () => {
+      prisma.reservation.create.mockResolvedValue({ id: '1', ...validDto });
+
+      await service.create({ ...validDto, lateCheckOutAt: '2026-01-15T15:30' });
+
+      expect(prisma.reservation.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ lateCheckOutAt: new Date('2026-01-15T15:30:00.000Z') }),
+      });
+    });
+
+    it('stores null when created without one', async () => {
+      prisma.reservation.create.mockResolvedValue({ id: '1', ...validDto });
+
+      await service.create(validDto);
+
+      expect(prisma.reservation.create).toHaveBeenCalledWith({ data: expect.objectContaining({ lateCheckOutAt: null }) });
+    });
+
+    it('accepts a late check-out on a later day than checkOut', async () => {
+      prisma.reservation.create.mockResolvedValue({ id: '1', ...validDto });
+
+      await service.create({ ...validDto, lateCheckOutAt: '2026-01-16T11:00' });
+
+      expect(prisma.reservation.create).toHaveBeenCalled();
+    });
+
+    it('rejects a late check-out on a day before checkOut', async () => {
+      await expect(service.create({ ...validDto, lateCheckOutAt: '2026-01-14T15:00' })).rejects.toThrow(
+        'El late check-out no puede ser antes del día de check-out.',
+      );
+      expect(prisma.reservation.create).not.toHaveBeenCalled();
+    });
+
+    it('rejects a date that does not exist', async () => {
+      await expect(service.create({ ...validDto, checkOut: '2026-02-27', lateCheckOutAt: '2026-02-30T15:00' })).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('sets one on edit and records the change', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(stored);
+      prisma.reservation.update.mockResolvedValue(stored);
+
+      await service.update('1', { lateCheckOutAt: '2026-01-15T14:00' });
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: expect.objectContaining({ lateCheckOutAt: new Date('2026-01-15T14:00:00.000Z') }),
+      });
+      expect(eventsService.record).toHaveBeenCalledWith(
+        '1',
+        'FIELD_CHANGED',
+        'Late check-out: "(vacío)" → "2026-01-15 14:00"',
+        'lateCheckOutAt',
+        '(vacío)',
+        '2026-01-15 14:00',
+        undefined,
+      );
+    });
+
+    it('clears it on edit with null', async () => {
+      const withLate = { ...stored, lateCheckOutAt: new Date('2026-01-15T14:00:00.000Z') };
+      prisma.reservation.findUnique.mockResolvedValue(withLate);
+      prisma.reservation.update.mockResolvedValue(stored);
+
+      await service.update('1', { lateCheckOutAt: null });
+
+      expect(prisma.reservation.update).toHaveBeenCalledWith({
+        where: { id: '1' },
+        data: expect.objectContaining({ lateCheckOutAt: null }),
+      });
+      expect(eventsService.record).toHaveBeenCalledWith(
+        '1',
+        'FIELD_CHANGED',
+        expect.any(String),
+        'lateCheckOutAt',
+        '2026-01-15 14:00',
+        '(vacío)',
+        undefined,
+      );
+    });
+
+    it('records nothing when the same late check-out is re-submitted', async () => {
+      const withLate = { ...stored, lateCheckOutAt: new Date('2026-01-15T14:00:00.000Z') };
+      prisma.reservation.findUnique.mockResolvedValue(withLate);
+      prisma.reservation.update.mockResolvedValue(withLate);
+
+      await service.update('1', { lateCheckOutAt: '2026-01-15T14:00' });
+
+      expect(eventsService.record).not.toHaveBeenCalled();
+    });
+
+    it('refuses to move checkOut past the stored late check-out', async () => {
+      prisma.reservation.findUnique.mockResolvedValue({ ...stored, lateCheckOutAt: new Date('2026-01-15T14:00:00.000Z') });
+
+      await expect(service.update('1', { checkOut: '2026-01-17' })).rejects.toThrow(BadRequestException);
+      expect(prisma.reservation.update).not.toHaveBeenCalled();
+    });
+  });
 });

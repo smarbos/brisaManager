@@ -4,8 +4,11 @@ import {
   addDays,
   assignLanes,
   daysBetween,
+  departureDayFraction,
+  departureKey,
   getMovements,
   getOccupancySnapshot,
+  lateCheckOutTime,
   localTodayKey,
   relativeDayLabel,
 } from './occupancy';
@@ -59,7 +62,7 @@ describe('getOccupancySnapshot', () => {
     );
     expect(snapshot.current?.id).toBe('a');
     expect(snapshot.next?.id).toBe('b');
-    expect(snapshot.cleaning).toEqual({ from: '2026-10-06', until: '2026-10-09', freeNights: 3 });
+    expect(snapshot.cleaning).toMatchObject({ from: '2026-10-06', until: '2026-10-09', freeNights: 3 });
   });
 
   it('ignores cancelled reservations', () => {
@@ -68,7 +71,7 @@ describe('getOccupancySnapshot', () => {
       '2026-10-04',
     );
     expect(snapshot.current).toBeNull();
-    expect(snapshot.cleaning).toEqual({ from: '2026-10-04', until: '2026-10-09', freeNights: 5 });
+    expect(snapshot.cleaning).toMatchObject({ from: '2026-10-04', until: '2026-10-09', freeNights: 5 });
   });
 
   it('flags a same-day turnover today', () => {
@@ -80,13 +83,13 @@ describe('getOccupancySnapshot', () => {
     expect(snapshot.arrivingToday?.id).toBe('b');
     expect(snapshot.current?.id).toBe('b');
     expect(snapshot.next?.id).toBe('c');
-    expect(snapshot.cleaning).toEqual({ from: '2026-10-04', until: '2026-10-04', freeNights: 0 });
+    expect(snapshot.cleaning).toMatchObject({ from: '2026-10-04', until: '2026-10-04', freeNights: 0 });
   });
 
   it('leaves the cleaning window open-ended when nobody is booked next', () => {
     const snapshot = getOccupancySnapshot([stay('a', '2026-10-01', '2026-10-06')], '2026-10-04');
     expect(snapshot.next).toBeNull();
-    expect(snapshot.cleaning).toEqual({ from: '2026-10-06', until: null, freeNights: null });
+    expect(snapshot.cleaning).toMatchObject({ from: '2026-10-06', until: null, freeNights: null });
   });
 });
 
@@ -116,6 +119,61 @@ describe('assignLanes', () => {
       ['a', 0],
       ['b', 0],
       ['c', 1],
+    ]);
+    expect(laneCount).toBe(2);
+  });
+});
+
+describe('late check-out', () => {
+  it('keeps the departure on checkOut when the late check-out is the same day, with its time', () => {
+    const r = stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-05T15:30:00.000Z' });
+    expect(departureKey(r)).toBe('2026-10-05');
+    expect(lateCheckOutTime(r)).toBe('15:30');
+    expect(departureDayFraction(r)).toBeCloseTo(15.5 / 24);
+  });
+
+  it('moves the departure to a later day', () => {
+    const r = stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-06T11:00:00.000Z' });
+    expect(departureKey(r)).toBe('2026-10-06');
+  });
+
+  it('ignores a stale late check-out from before checkOut', () => {
+    const r = stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-03T15:00:00.000Z' });
+    expect(departureKey(r)).toBe('2026-10-05');
+    expect(lateCheckOutTime(r)).toBeNull();
+    expect(departureDayFraction(r)).toBe(0.5);
+  });
+
+  it('defaults to the middle of the day without one', () => {
+    expect(departureDayFraction(stay('a', '2026-10-01', '2026-10-05'))).toBe(0.5);
+  });
+
+  it('keeps a guest leaving the next day in the house tonight, and holds the cleaning until then', () => {
+    const late = stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-06T11:00:00.000Z' });
+    const snapshot = getOccupancySnapshot([late, stay('b', '2026-10-08', '2026-10-10')], '2026-10-05');
+    expect(snapshot.current?.id).toBe('a');
+    expect(snapshot.departingToday).toBeNull();
+    expect(snapshot.cleaning).toMatchObject({ from: '2026-10-06', until: '2026-10-08', freeNights: 2 });
+    expect(snapshot.cleaning.after?.id).toBe('a');
+  });
+
+  it('points the cleaning window at a guest who leaves late today', () => {
+    const late = stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-05T16:00:00.000Z' });
+    const snapshot = getOccupancySnapshot([late], '2026-10-05');
+    expect(snapshot.current).toBeNull();
+    expect(snapshot.departingToday?.id).toBe('a');
+    expect(snapshot.cleaning.after?.id).toBe('a');
+  });
+
+  it('lists the departure on the late check-out day', () => {
+    const late = stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-06T11:00:00.000Z' });
+    expect(getMovements([late], '2026-10-04', 7).map((m) => `${m.date} ${m.kind}`)).toEqual(['2026-10-06 out']);
+  });
+
+  it('puts a stay that leaves after the next guest arrives on its own row', () => {
+    const { laneCount } = assignLanes([
+      stay('a', '2026-10-01', '2026-10-05', { lateCheckOutAt: '2026-10-06T11:00:00.000Z' }),
+      stay('b', '2026-10-05', '2026-10-08'),
     ]);
     expect(laneCount).toBe(2);
   });

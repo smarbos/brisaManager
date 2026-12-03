@@ -11,7 +11,10 @@ import {
   assignLanes,
   dayKey,
   daysBetween,
+  departureDayFraction,
+  departureKey,
   formatShortDay,
+  lateCheckOutTime,
   localTodayKey,
   nightsLabel,
 } from '../lib/occupancy';
@@ -52,6 +55,10 @@ function dayFraction(now: Date): number {
 
 interface Gap {
   from: DayKey;
+  // Where in the `from` day the previous guest leaves (see departureDayFraction).
+  fromFraction: number;
+  // The previous guest's late check-out time, if any.
+  lateTime: string | null;
   until: DayKey;
   nights: number;
 }
@@ -61,9 +68,16 @@ function gapsBetween(stays: LanedStay[]): Gap[] {
   const mainRow = stays.filter((s) => s.lane === 0).map((s) => s.reservation);
   const gaps: Gap[] = [];
   for (let i = 1; i < mainRow.length; i++) {
-    const from = dayKey(mainRow[i - 1].checkOut);
+    const previous = mainRow[i - 1];
+    const from = departureKey(previous);
     const until = dayKey(mainRow[i].checkIn);
-    gaps.push({ from, until, nights: daysBetween(from, until) });
+    gaps.push({
+      from,
+      fromFraction: departureDayFraction(previous),
+      lateTime: lateCheckOutTime(previous),
+      until,
+      nights: daysBetween(from, until),
+    });
   }
   return gaps;
 }
@@ -84,19 +98,29 @@ function StayBar({
   const { reservation, lane } = stay;
   const checkIn = dayKey(reservation.checkIn);
   const checkOut = dayKey(reservation.checkOut);
+  const departure = departureKey(reservation);
+  const lateTime = lateCheckOutTime(reservation);
   // Guests arrive in the afternoon and leave in the morning, so a bar runs from the middle of
   // its check-in day to the middle of its check-out day — back-to-back stays then visibly
-  // share their turnover day instead of looking like one long booking.
+  // share their turnover day instead of looking like one long booking. A late check-out
+  // stretches the bar to the time the guest actually leaves.
   const rawLeft = (daysBetween(start, checkIn) + 0.5) * dayWidth;
-  const rawRight = (daysBetween(start, checkOut) + 0.5) * dayWidth;
+  const rawRight = (daysBetween(start, departure) + departureDayFraction(reservation)) * dayWidth;
   const left = Math.max(rawLeft, 0);
   const right = Math.min(rawRight, days * dayWidth);
   if (right <= left) return null;
+  // The part of the bar past the usual check-out, drawn striped.
+  const usualRight = (daysBetween(start, checkOut) + 0.5) * dayWidth;
+  const extensionLeft = Math.max(usualRight, left) - left;
+  const extensionWidth = lateTime ? right - left - extensionLeft : 0;
 
   const nights = daysBetween(checkIn, checkOut);
-  const isCurrent = checkIn <= today && today < checkOut;
+  const isCurrent = checkIn <= today && today < departure;
   const overlaps = lane > 0;
-  const description = `${reservation.guestName}: ${formatShortDay(checkIn)} → ${formatShortDay(checkOut)}, ${nightsLabel(nights)}, ${reservation.paxCount} pax, ${statusLabel(reservation.status)}${overlaps ? ' — se superpone con otra reserva' : ''}`;
+  const lateDescription = lateTime
+    ? `, late check-out ${departure === checkOut ? '' : `el ${formatShortDay(departure)} `}a las ${lateTime}`
+    : '';
+  const description = `${reservation.guestName}: ${formatShortDay(checkIn)} → ${formatShortDay(checkOut)}, ${nightsLabel(nights)}${lateDescription}, ${reservation.paxCount} pax, ${statusLabel(reservation.status)}${overlaps ? ' — se superpone con otra reserva' : ''}`;
 
   return (
     <Link
@@ -115,7 +139,36 @@ function StayBar({
       <span aria-hidden="true" className="shrink-0 opacity-75">
         · {reservation.paxCount}p
       </span>
+      {extensionWidth > 0 && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 opacity-40"
+          style={{ left: extensionLeft, width: extensionWidth, backgroundImage: LATE_STRIPES }}
+        />
+      )}
     </Link>
+  );
+}
+
+// Diagonal stripes in the bar's own text colour, so they show on every status's colours.
+const LATE_STRIPES = 'repeating-linear-gradient(135deg, transparent 0 3px, currentColor 3px 5px)';
+
+// The late check-out time, pinned above the end of the stay's bar.
+function LateCheckOutTag({ stay, start, days, dayWidth }: { stay: LanedStay; start: DayKey; days: number; dayWidth: number }) {
+  const { reservation, lane } = stay;
+  const time = lateCheckOutTime(reservation);
+  if (!time) return null;
+  const x = (daysBetween(start, departureKey(reservation)) + departureDayFraction(reservation)) * dayWidth;
+  if (x < 0 || x > days * dayWidth) return null;
+  return (
+    <span
+      aria-hidden="true"
+      title={`Late check-out de ${reservation.guestName} a las ${time}`}
+      className="pointer-events-none absolute z-10 -translate-x-full rounded bg-warning px-1 text-[10px] font-bold leading-[14px] text-white"
+      style={{ left: x, top: lane * LANE_HEIGHT + 1 }}
+    >
+      {time}
+    </span>
   );
 }
 
@@ -143,7 +196,7 @@ export function TimelinePage() {
 
   const { stays, laneCount } = useMemo(() => {
     const visible = (reservations ?? []).filter(
-      (r) => dayKey(r.checkOut) >= start && dayKey(r.checkIn) <= end,
+      (r) => departureKey(r) >= start && dayKey(r.checkIn) <= end,
     );
     return assignLanes(visible);
   }, [reservations, start, end]);
@@ -156,7 +209,7 @@ export function TimelinePage() {
     const total = Math.max(0, daysBetween(from, end));
     let booked = 0;
     for (let day = from; day < end; day = addDays(day, 1)) {
-      if (stays.some(({ reservation }) => dayKey(reservation.checkIn) <= day && day < dayKey(reservation.checkOut))) {
+      if (stays.some(({ reservation }) => dayKey(reservation.checkIn) <= day && day < departureKey(reservation))) {
         booked++;
       }
     }
@@ -264,14 +317,14 @@ export function TimelinePage() {
                     />
                   ))}
                   {gaps.map((gap) => {
-                    const left = (daysBetween(start, gap.from) + 0.5) * dayWidth;
+                    const left = (daysBetween(start, gap.from) + gap.fromFraction) * dayWidth;
                     const right = (daysBetween(start, gap.until) + 0.5) * dayWidth;
                     if (right < 0 || left > width) return null;
                     if (gap.nights === 0) {
                       return (
                         <span
                           key={gap.from}
-                          title={`Recambio el mismo día (${formatShortDay(gap.from)})`}
+                          title={`Recambio el mismo día (${formatShortDay(gap.from)})${gap.lateTime ? `, con late check-out a las ${gap.lateTime}` : ''}`}
                           className="absolute z-10 -translate-x-1/2 rounded-full bg-danger px-1.5 text-[10px] font-bold text-white"
                           style={{ left, top: LANE_HEIGHT - 6 }}
                         >
@@ -298,6 +351,15 @@ export function TimelinePage() {
                       days={range}
                       dayWidth={dayWidth}
                       today={today}
+                    />
+                  ))}
+                  {stays.map((stay) => (
+                    <LateCheckOutTag
+                      key={`late-${stay.reservation.id}`}
+                      stay={stay}
+                      start={start}
+                      days={range}
+                      dayWidth={dayWidth}
                     />
                   ))}
                   {nowLeft >= 0 && nowLeft <= width && (
@@ -329,6 +391,10 @@ export function TimelinePage() {
                 <li className="flex items-center gap-1.5">
                   <span className="rounded-full bg-danger px-1.5 text-[10px] font-bold text-white">↻</span> Recambio
                   el mismo día
+                </li>
+                <li className="flex items-center gap-1.5">
+                  <span className="rounded bg-warning px-1 text-[10px] font-bold text-white">15:00</span> Late check-out
+                  (tramo rayado)
                 </li>
               </ul>
               {occupancy.total > 0 && (

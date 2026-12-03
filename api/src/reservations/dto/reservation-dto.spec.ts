@@ -50,3 +50,23 @@ describe('askForPayment and askForDeposit', () => {
     ).rejects.toThrow();
   });
 });
+
+describe('lateCheckOutAt', () => {
+  it('accepts a date and time as sent by a datetime-local input', async () => {
+    const dto = await pipe.transform({ ...createBody, lateCheckOutAt: '2026-01-15T15:00' }, { type: 'body', metatype: CreateReservationDto });
+
+    expect(dto.lateCheckOutAt).toBe('2026-01-15T15:00');
+  });
+
+  it('turns an empty value into null, which clears it on edit', async () => {
+    const dto = await pipe.transform({ lateCheckOutAt: '' }, { type: 'body', metatype: UpdateReservationDto });
+
+    expect(dto.lateCheckOutAt).toBeNull();
+  });
+
+  it.each(['2026-01-15', '2026-01-15T25:00', '15:00', '2026-01-15T15:00:00Z'])('rejects %s', async (value) => {
+    await expect(
+      pipe.transform({ ...createBody, lateCheckOutAt: value }, { type: 'body', metatype: CreateReservationDto }),
+    ).rejects.toThrow();
+  });
+});

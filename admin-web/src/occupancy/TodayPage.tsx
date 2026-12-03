@@ -9,10 +9,12 @@ import {
   Movement,
   dayKey,
   daysBetween,
+  departureKey,
   formatLongDay,
   formatShortDay,
   getMovements,
   getOccupancySnapshot,
+  lateCheckOutTime,
   localTodayKey,
   nightsLabel,
   relativeDayLabel,
@@ -72,6 +74,17 @@ function Detail({ children }: { children: ReactNode }) {
   return <p className="text-sm text-text">{children}</p>;
 }
 
+function LateCheckOutBadge({ reservation }: { reservation: Reservation }) {
+  const time = lateCheckOutTime(reservation);
+  return time ? <Badge tone="warning">Late check-out {time}</Badge> : null;
+}
+
+// " a las 15:00 (late check-out)" when the guest leaves late, else nothing.
+function lateSuffix(reservation: Reservation): string {
+  const time = lateCheckOutTime(reservation);
+  return time ? ` a las ${time} (late check-out)` : '';
+}
+
 function NowCard({ current, departingToday, today }: { current: Reservation | null; departingToday: Reservation | null; today: DayKey }) {
   const leavingBeforeArrival = departingToday && departingToday !== current ? departingToday : null;
   if (!current) {
@@ -80,7 +93,7 @@ function NowCard({ current, departingToday, today }: { current: Reservation | nu
         <BigLine>Desocupada</BigLine>
         {leavingBeforeArrival ? (
           <Detail>
-            <GuestLink reservation={leavingBeforeArrival} /> se va hoy.
+            <GuestLink reservation={leavingBeforeArrival} /> se va hoy{lateSuffix(leavingBeforeArrival)}.
           </Detail>
         ) : (
           <Detail>No hay nadie alojado esta noche.</Detail>
@@ -89,7 +102,7 @@ function NowCard({ current, departingToday, today }: { current: Reservation | nu
     );
   }
   const checkIn = dayKey(current.checkIn);
-  const checkOut = dayKey(current.checkOut);
+  const checkOut = departureKey(current);
   const nightsLeft = daysBetween(today, checkOut);
   return (
     <StatusCard title="En la casa ahora">
@@ -104,13 +117,14 @@ function NowCard({ current, departingToday, today }: { current: Reservation | nu
       </Detail>
       <Detail>
         <strong>Se va {relativeDayLabel(today, checkOut)}</strong>: {formatLongDay(checkOut)}
+        {lateSuffix(current)}
         {nightsLeft > 1 && <span className="text-text-muted"> (quedan {nightsLabel(nightsLeft)})</span>}
       </Detail>
       {leavingBeforeArrival && (
         <Detail>
           <span className="text-text-muted">Antes, </span>
           <GuestLink reservation={leavingBeforeArrival} />
-          <span className="text-text-muted"> se va hoy.</span>
+          <span className="text-text-muted"> se va hoy{lateSuffix(leavingBeforeArrival)}.</span>
         </Detail>
       )}
     </StatusCard>
@@ -150,6 +164,7 @@ function CleaningCard({ snapshot }: { snapshot: ReturnType<typeof getOccupancySn
   const { cleaning, today } = snapshot;
   const sameDay = cleaning.freeNights === 0;
   const startsToday = cleaning.from === today;
+  const lateTime = cleaning.after ? lateCheckOutTime(cleaning.after) : null;
   return (
     <StatusCard title="Limpieza" tone={sameDay ? 'danger' : startsToday ? 'warning' : 'default'}>
       <BigLine>{sameDay ? `Recambio ${relativeDayLabel(today, cleaning.from)}` : `Desde ${relativeDayLabel(today, cleaning.from)}`}</BigLine>
@@ -172,6 +187,11 @@ function CleaningCard({ snapshot }: { snapshot: ReturnType<typeof getOccupancySn
           </Detail>
         </>
       )}
+      {lateTime && (
+        <Detail>
+          <strong>Late check-out a las {lateTime}</strong>: no se puede limpiar antes de esa hora.
+        </Detail>
+      )}
     </StatusCard>
   );
 }
@@ -192,6 +212,7 @@ function MovementRow({ movement, turnover }: { movement: Movement; turnover: boo
       <span className="text-sm text-text-muted">
         {kind === 'in' ? `${paxLabel(reservation.paxCount)} · ${nightsLabel(nights)}` : `después de ${nightsLabel(nights)}`}
       </span>
+      {kind === 'out' && <LateCheckOutBadge reservation={reservation} />}
       {reservation.status === 'PENDING' && <Badge tone="warning">Pendiente</Badge>}
       {turnover && kind === 'in' && <Badge tone="danger">Recambio mismo día</Badge>}
     </li>

@@ -128,6 +128,10 @@ model Reservation {
   guestEmail                    String?
   checkIn                       DateTime
   checkOut                      DateTime
+  // A late check-out agreed with the guest: the day and time they actually leave. Wall-clock time
+  // at the property, stored with UTC components (15:00 → T15:00:00Z), the same way checkIn and
+  // checkOut store a calendar date as midnight UTC. Never earlier than checkOut's day.
+  lateCheckOutAt                DateTime?
   paxCount                      Int
   source                        ReservationSource
   externalReference             String?

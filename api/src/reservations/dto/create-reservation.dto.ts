@@ -10,12 +10,14 @@ import {
   IsPositive,
   IsNotEmpty,
   IsString,
+  Matches,
   MinLength,
   ValidateIf,
 } from 'class-validator';
 import { ReservationSource } from '@prisma/client';
 import { IsValidPhoneNumber } from '../../common/is-valid-phone-number';
 import type { GuestDocumentType } from '../../guest-documents/guest-documents';
+import { LATE_CHECK_OUT_FORMAT_MESSAGE, LATE_CHECK_OUT_PATTERN } from '../late-check-out';
 
 export const GUEST_CONTACT_REQUIRED_MESSAGE = 'Cargá el email o el teléfono del huésped.';
 
@@ -52,6 +54,14 @@ export class CreateReservationDto {
 
   @IsDateString()
   checkOut: string;
+
+  // The day and time the guest actually leaves, when it's later than the usual check-out:
+  // "YYYY-MM-DDTHH:mm" at the property (see late-check-out.ts). Empty or null means none. Its
+  // day can't be before checkOut's, which ReservationsService checks.
+  @Transform(emptyToNull)
+  @IsOptional()
+  @Matches(LATE_CHECK_OUT_PATTERN, { message: LATE_CHECK_OUT_FORMAT_MESSAGE })
+  lateCheckOutAt?: string | null;
 
   @IsInt()
   @IsPositive()

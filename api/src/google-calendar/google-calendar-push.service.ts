@@ -3,6 +3,7 @@ import { Reservation, ReservationSource } from '@prisma/client';
 import { calendar_v3 } from '@googleapis/calendar';
 import { GoogleCalendarAuthService } from './google-calendar-auth.service';
 import { PrismaService } from '../prisma/prisma.service';
+import { formatLateCheckOutForPeople } from '../reservations/late-check-out';
 
 const SOURCE_LABELS: Record<ReservationSource, string> = {
   BOOKING: 'Booking.com',
@@ -116,7 +117,9 @@ export class GoogleCalendarPushService {
   private async upsertEvent(client: calendar_v3.Calendar, calendarId: string, reservation: Reservation): Promise<void> {
     const requestBody: calendar_v3.Schema$Event = {
       summary: `[${statusTag(reservation)}] ${reservation.guestName} (${SOURCE_LABELS[reservation.source]})`,
-      description: `Huéspedes: ${reservation.paxCount}\nTotal: ${Number(reservation.totalAmount)} ${reservation.currency}\nEstado: ${STATUS_LABELS[reservation.status]}`,
+      description:
+        `Huéspedes: ${reservation.paxCount}\nTotal: ${Number(reservation.totalAmount)} ${reservation.currency}\nEstado: ${STATUS_LABELS[reservation.status]}` +
+        (reservation.lateCheckOutAt ? `\nLate check-out: ${formatLateCheckOutForPeople(reservation.lateCheckOutAt)}` : ''),
       start: { date: toDateOnly(reservation.checkIn) },
       end: { date: toDateOnly(reservation.checkOut) },
       colorId: STATUS_COLOR_IDS[reservation.status],
