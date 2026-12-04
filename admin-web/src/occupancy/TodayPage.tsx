@@ -25,7 +25,7 @@ import {
 const REFRESH_POLL_MS = 5 * 60_000;
 
 // How far ahead the "Próximos movimientos" agenda looks.
-const AGENDA_DAYS = 14;
+export const AGENDA_DAYS = 14;
 
 function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);

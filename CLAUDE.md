@@ -21,3 +21,12 @@ The Chrome extension and the ambient-control firmware live in their own reposito
 by git commit hash instead (shown in its fixed footer, `AppFooter`), baked in automatically at
 deploy time from `VITE_COMMIT_HASH` (see `guest-web/Dockerfile` and
 `.github/workflows/deploy.yml`), not something you set by hand.
+
+## The /ayuda help page
+
+`admin-web/src/help/` is the reservations team's help: what each screen is for, what the system
+does on its own (messages, reminders, confirmations) and what it does not. **A change to anything
+the team sees or relies on — a screen, a button, a message, a reminder, a default — updates
+`helpContent.tsx` in the same commit**, so the page never describes behaviour that's gone. Fixed
+numbers it quotes from the API (the 5-minute email wait, the 30-day link expiry, ...) live in
+`helpFacts.ts`, each with a pointer to where the API defines it; change both together.

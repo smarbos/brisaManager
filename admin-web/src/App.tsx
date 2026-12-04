@@ -15,6 +15,7 @@ import { NotificationsPage } from './notifications/NotificationsPage';
 import { SensorsPage } from './sensors/SensorsPage';
 import { TodayPage } from './occupancy/TodayPage';
 import { TimelinePage } from './occupancy/TimelinePage';
+import { HelpPage } from './help/HelpPage';
 import { AppFooter } from './layout/AppFooter';
 
 export function App() {
@@ -38,6 +39,7 @@ export function App() {
             <Route path="/activity" element={<ActivityLogPage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/sensors" element={<SensorsPage />} />
+            <Route path="/ayuda" element={<HelpPage />} />
           </Route>
         </Routes>
         <AppFooter />

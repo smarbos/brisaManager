@@ -26,6 +26,14 @@ function CalendarIcon() {
     </svg>
   );
 }
+function HelpIcon() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.2-2.4 3.7M12 16.8v.01" />
+    </svg>
+  );
+}
 function TodayIcon() {
   return (
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
@@ -166,6 +174,7 @@ const groups: NavGroup[] = [
 ];
 
 const settingsItem: NavItem = { to: '/settings', label: 'Configuración', icon: SettingsIcon };
+const helpItem: NavItem = { to: '/ayuda', label: 'Ayuda', icon: HelpIcon };
 
 const linkClass = ({ isActive }: { isActive: boolean }) =>
   `flex items-center gap-3 rounded-lg px-3 py-2.5 text-[14.5px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent focus-visible:ring-offset-2 focus-visible:ring-offset-surface [&_svg]:h-[18px] [&_svg]:w-[18px] [&_svg]:shrink-0 ${
@@ -270,6 +279,10 @@ export function AppNav() {
       <NavLink to={settingsItem.to} className={linkClass} onClick={() => setMenuOpen(false)}>
         <settingsItem.icon />
         {settingsItem.label}
+      </NavLink>
+      <NavLink to={helpItem.to} className={linkClass} onClick={() => setMenuOpen(false)}>
+        <helpItem.icon />
+        {helpItem.label}
       </NavLink>
     </nav>
   );

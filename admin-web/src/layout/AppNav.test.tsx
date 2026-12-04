@@ -29,6 +29,7 @@ describe('AppNav', () => {
     expect(screen.getByRole('link', { name: 'Registro de actividad' })).toHaveAttribute('href', '/activity');
     expect(screen.getByRole('link', { name: 'Notificaciones' })).toHaveAttribute('href', '/notifications');
     expect(screen.getByRole('link', { name: 'Configuración' })).toHaveAttribute('href', '/settings');
+    expect(screen.getByRole('link', { name: 'Ayuda' })).toHaveAttribute('href', '/ayuda');
   });
 
   it('shows an unread-count badge on the Notificaciones link when there are unread notifications', async () => {
