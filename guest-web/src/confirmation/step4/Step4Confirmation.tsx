@@ -1,6 +1,8 @@
 import { KeyboardEvent, ReactNode, RefObject, useRef, useState } from 'react';
 import { GuestReservation } from '../types';
 import { Badge } from '../../ui';
+import { formatDate } from '../../lib/date';
+import { LateCheckOutNote } from '../LateCheckOutNote';
 import { PagoTab } from './PagoTab';
 import { ComoLlegarTab } from './ComoLlegarTab';
 import { LaZonaTab } from './LaZonaTab';
@@ -115,6 +117,18 @@ export function Step4Confirmation({ reservation, token, showAmbient, stepHeading
         Confirmación
       </h2>
       <p className="mt-1 text-sm text-text-muted">{reservation.confirmationStepText}</p>
+
+      <div className="mt-4 grid grid-cols-2 gap-4">
+        <div>
+          <p className="text-xs text-text-muted">Check-in</p>
+          <p className="font-semibold text-heading">{formatDate(reservation.checkIn)}</p>
+        </div>
+        <div>
+          <p className="text-xs text-text-muted">Check-out</p>
+          <p className="font-semibold text-heading">{formatDate(reservation.checkOut)}</p>
+        </div>
+        <LateCheckOutNote reservation={reservation} />
+      </div>
 
       <div
         role="tablist"

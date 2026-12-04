@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { formatDate, formatDateTime, formatRelativeTime } from './date';
+import { formatCheckOut, formatDate, formatDateTime, formatRelativeTime } from './date';
 
 describe('formatDate', () => {
   it('formats an ISO date string as DD/MM/YYYY', () => {
@@ -50,5 +50,20 @@ describe('formatRelativeTime', () => {
     vi.setSystemTime(now);
     expect(formatRelativeTime(new Date(now.getTime() - 5 * 60 * 1000).toISOString())).toBe('hace 5 minutos');
     vi.useRealTimers();
+  });
+});
+
+describe('formatCheckOut', () => {
+  it('is the plain date without a late check-out', () => {
+    expect(formatCheckOut('2026-12-07T00:00:00.000Z')).toBe('07/12/2026');
+    expect(formatCheckOut('2026-12-07T00:00:00.000Z', null)).toBe('07/12/2026');
+  });
+
+  it('shows the late check-out day and time', () => {
+    expect(formatCheckOut('2026-12-07T00:00:00.000Z', '2026-12-08T15:00:00.000Z')).toBe('08/12/2026 15:00 (late)');
+  });
+
+  it('ignores a stale late check-out from before checkOut', () => {
+    expect(formatCheckOut('2026-12-07T00:00:00.000Z', '2026-12-05T15:00:00.000Z')).toBe('07/12/2026');
   });
 });

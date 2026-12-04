@@ -551,6 +551,7 @@ export class ReservationsService {
         reservation.checkIn,
         reservation.checkOut,
         reservation.id,
+        reservation.lateCheckOutAt,
       );
       await this.eventsService.record(reservation.id, 'CANCELLATION_EMAIL_QUEUED');
       return true;
@@ -584,13 +585,19 @@ export class ReservationsService {
     return this.eventsService.listForReservation(id);
   }
 
+  // A reservation whose late check-out is on a later day than its checkOut still holds the house
+  // the night before that day, so it overlaps a stay starting before the late check-out's day.
   checkOverlap(checkIn: string, checkOut: string, excludeId?: string) {
+    const newCheckIn = new Date(checkIn);
     return this.prisma.reservation.findMany({
       where: {
         id: excludeId ? { not: excludeId } : undefined,
         status: { not: 'CANCELLED' },
         checkIn: { lt: new Date(checkOut) },
-        checkOut: { gt: new Date(checkIn) },
+        OR: [
+          { checkOut: { gt: newCheckIn } },
+          { lateCheckOutAt: { gte: new Date(newCheckIn.getTime() + 24 * 60 * 60 * 1000) } },
+        ],
       },
     });
   }

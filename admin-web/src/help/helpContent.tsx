@@ -311,8 +311,15 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
           <P>
             Se ve en <Screen to="/today">Hoy</Screen> (la salida dice la hora, y la limpieza avisa que no se puede
             empezar antes) y en la <Screen to="/timeline">Línea de tiempo</Screen> (la barra se estira hasta esa hora,
-            con el tramo extra rayado). También se agrega a la descripción del evento en Google Calendar. Al huésped no
-            se le avisa nada: confirmáselo vos.
+            con el tramo extra rayado). También se agrega a la descripción del evento en Google Calendar, y figura en la
+            columna Check-out de <Screen to="/reservations">Reservas</Screen>.
+          </P>
+          <P>
+            Donde el huésped ve su fecha de salida, ve el late check-out: en su página de check-in (al principio y en
+            la pantalla final), y en los WhatsApp con el link y el recordatorio de reserva y el email de cancelación
+            que salgan después de cargarlo. Cargarlo no le manda ningún mensaje: avisale vos. Si el late check-out es
+            otro día, la casa cuenta como ocupada esa noche (el aviso de superposición lo tiene en cuenta) y el
+            huésped sigue viendo los sensores hasta ese día.
           </P>
         </Subsection>
       </Section>
@@ -325,7 +332,7 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
         <ol className="flex max-w-prose list-decimal flex-col gap-2 pl-5 text-[15px] leading-relaxed text-text">
           <li>
             <strong>Reserva</strong>: ve las fechas, la cantidad de huéspedes y el total, y completa su nombre, celular,
-            email y documento (DNI, o pasaporte con su país). Puede tildar que quiere recibir promociones. Lo que carga
+            email y documento (DNI, o pasaporte con su país). La casilla para recibir promociones por email viene tildada; la puede destildar. Lo que carga
             reemplaza el nombre, el teléfono y el email de la reserva, y queda en el historial.
           </li>
           <li>

@@ -1,4 +1,5 @@
 import { Reservation } from '@prisma/client';
+import { formatCheckOutForPeople } from '../reservations/late-check-out';
 
 // One WhatsApp message, ready for WhatsappService.sendTemplate(): the Meta-approved
 // template to send (Twilio Content SID, from env) with its numbered variables, plus the
@@ -27,12 +28,15 @@ function guestLink(token: string): string {
   return `${process.env.GUEST_WEB_ORIGIN}/r/${token}`;
 }
 
-type StayReservation = Pick<Reservation, 'guestName' | 'checkIn' | 'checkOut' | 'confirmationToken'>;
+// lateCheckOutAt is optional so callers holding an older shape still type-check; absent reads as none.
+type StayReservation = Pick<Reservation, 'guestName' | 'checkIn' | 'checkOut' | 'confirmationToken'> &
+  Partial<Pick<Reservation, 'lateCheckOutAt'>>;
 
 // Template `checkin_link`.
 export function checkinLinkMessage(reservation: StayReservation): TemplateMessage {
   const checkIn = formatDateOnly(reservation.checkIn);
-  const checkOut = formatDateOnly(reservation.checkOut);
+  // With a late check-out: "08/12/2026 a las 15:00 (late check-out)".
+  const checkOut = formatCheckOutForPeople(reservation.checkOut, reservation.lateCheckOutAt);
   return {
     templateSid: templateSid('TWILIO_TEMPLATE_CHECKIN_LINK'),
     variables: { '1': reservation.guestName, '2': checkIn, '3': checkOut, '4': reservation.confirmationToken },
@@ -46,7 +50,8 @@ export function checkinLinkMessage(reservation: StayReservation): TemplateMessag
 // Template `reservation_reminder`.
 export function reservationReminderMessage(reservation: StayReservation): TemplateMessage {
   const checkIn = formatDateOnly(reservation.checkIn);
-  const checkOut = formatDateOnly(reservation.checkOut);
+  // With a late check-out: "08/12/2026 a las 15:00 (late check-out)".
+  const checkOut = formatCheckOutForPeople(reservation.checkOut, reservation.lateCheckOutAt);
   return {
     templateSid: templateSid('TWILIO_TEMPLATE_RESERVATION_REMINDER'),
     variables: { '1': reservation.guestName, '2': checkIn, '3': checkOut, '4': reservation.confirmationToken },

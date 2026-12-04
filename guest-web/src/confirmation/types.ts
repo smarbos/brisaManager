@@ -2,6 +2,9 @@ export interface GuestReservation {
   guestName: string;
   checkIn: string;
   checkOut: string;
+  // An agreed later departure, "YYYY-MM-DDTHH:mm:00.000Z" holding the house's own day and time
+  // (read the UTC components as-is), or null. Optional until every API has it.
+  lateCheckOutAt?: string | null;
   paxCount: number;
   // Where the reservation was booked.
   source: 'BOOKING' | 'AIRBNB' | 'DIRECT' | 'OTHER';

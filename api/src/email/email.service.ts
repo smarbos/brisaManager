@@ -4,6 +4,7 @@ import { SettingsService } from '../settings/settings.service';
 import { renderTemplate } from '../common/render-template';
 import { escapeHtmlVars } from '../common/escape-html';
 import { EmailOutboxService } from './email-outbox.service';
+import { formatCheckOutForPeople } from '../reservations/late-check-out';
 import { buildAlert } from './email-alert';
 
 function formatDateOnly(date: Date): string {
@@ -85,6 +86,7 @@ export class EmailService {
     checkIn: Date,
     checkOut: Date,
     reservationId?: string,
+    lateCheckOutAt?: Date | null,
   ): Promise<OutboundEmail> {
     const settings = await this.settingsService.get();
     return this.outbox.enqueue({
@@ -93,7 +95,11 @@ export class EmailService {
       subject: 'Tu reserva fue cancelada',
       html: renderTemplate(
         settings.cancellationEmailTemplate,
-        escapeHtmlVars({ guestName, checkIn: formatDateOnly(checkIn), checkOut: formatDateOnly(checkOut) }),
+        escapeHtmlVars({
+          guestName,
+          checkIn: formatDateOnly(checkIn),
+          checkOut: formatCheckOutForPeople(checkOut, lateCheckOutAt),
+        }),
       ),
       replyTo: this.replyTo(),
       reservationId,

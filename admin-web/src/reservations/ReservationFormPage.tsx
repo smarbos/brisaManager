@@ -50,7 +50,7 @@ import {
   Textarea,
   useTwoStepConfirm,
 } from '../ui';
-import { formatDate, formatDateTime, formatTime } from '../lib/date';
+import { formatCheckOut, formatDate, formatDateTime, formatTime } from '../lib/date';
 import { defaultPaymentRequests } from '../lib/payment-requests';
 import { shortId } from '../lib/id';
 import { sourceLabel, eventTypeLabel, whatsappKindTitle, whatsappStatusLabel } from '../lib/labels';
@@ -600,7 +600,7 @@ export function ReservationFormPage() {
               <ul className="mt-1 list-disc pl-5">
                 {overlaps.map((o) => (
                   <li key={o.id}>
-                    {o.guestName} ({sourceLabel(o.source)}): {formatDate(o.checkIn)} – {formatDate(o.checkOut)}
+                    {o.guestName} ({sourceLabel(o.source)}): {formatDate(o.checkIn)} – {formatCheckOut(o.checkOut, o.lateCheckOutAt)}
                   </li>
                 ))}
               </ul>

@@ -17,6 +17,7 @@ import { COUNTRIES, DocumentType, documentError as validateDocument } from './co
 import { MARKETING_CONSENT_LABEL, PRIVACY_LINK_LABEL, PRIVACY_NOTICE, PRIVACY_SHORT_NOTE } from './privacyNotice';
 import { Alert, Badge, Button, FormField, Input, Lightbox, Select, Textarea } from '../ui';
 import { formatDate, formatLongDate } from '../lib/date';
+import { LateCheckOutNote, departureDayKey } from './LateCheckOutNote';
 
 type Step = 1 | 2 | 3 | 4;
 
@@ -142,7 +143,8 @@ export function ConfirmationPage() {
   const [documentCountry, setDocumentCountry] = useState('');
   const [documentNumber, setDocumentNumber] = useState('');
   const [documentError, setDocumentError] = useState<string | null>(null);
-  const [marketingConsent, setMarketingConsent] = useState(false);
+  // Ticked by default; the guest can untick it.
+  const [marketingConsent, setMarketingConsent] = useState(true);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const [rulesChecked, setRulesChecked] = useState(false);
   const [rulesRevealed, setRulesRevealed] = useState(false);
@@ -352,7 +354,8 @@ export function ConfirmationPage() {
   // checkIn/checkOut are stored as midnight-UTC dates with no time component — "inclusive of
   // the check-out day" means extending the window through the end of that day, matching the
   // same fix in the backend's own eligibility check (the real gate this only mirrors for UX).
-  const stayEnd = new Date(new Date(reservation.checkOut).getTime() + 24 * 60 * 60 * 1000);
+  // With a late check-out on a later day, through the end of that day instead.
+  const stayEnd = new Date(new Date(`${departureDayKey(reservation)}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000);
   const isDuringStay = now >= new Date(reservation.checkIn) && now < stayEnd;
   const showAmbient = ambientControlEnabled && (debugMode || (isFullyConfirmed && isDuringStay));
   // Shown once: in the payment's card, or in the deposit's when that's all that's asked for.
@@ -434,6 +437,7 @@ export function ConfirmationPage() {
                 <p className="text-xs text-text-muted">Check-out</p>
                 <p className="font-semibold text-heading">{formatDate(reservation.checkOut)}</p>
               </div>
+              <LateCheckOutNote reservation={reservation} />
               <div>
                 <p className="text-xs text-text-muted">Huéspedes</p>
                 <p className="font-semibold text-heading">{reservation.paxCount}</p>

@@ -39,6 +39,23 @@ const reservation: GuestReservation = {
 };
 
 describe('Step4Confirmation', () => {
+  it('shows the stay dates, with an agreed late check-out', () => {
+    render(
+      <Step4Confirmation
+        reservation={{ ...reservation, lateCheckOutAt: '2026-03-06T15:00:00.000Z' }}
+        token="tok-1"
+        showAmbient={false}
+        stepHeadingRef={createRef<HTMLHeadingElement>()}
+      />,
+    );
+
+    expect(screen.getByText('01/03/2026')).toBeInTheDocument();
+    expect(screen.getByText('05/03/2026')).toBeInTheDocument();
+    expect(screen.getByText(/programado para el/i)).toHaveTextContent(
+      'Tenés un late check-out programado para el 06/03/2026 a las 15:00.',
+    );
+  });
+
   it('shows the Pago tab by default', () => {
     render(<Step4Confirmation reservation={reservation} token="tok-1" showAmbient={false} stepHeadingRef={createRef<HTMLHeadingElement>()} />);
 

@@ -12,6 +12,14 @@ export function formatDate(value: string | Date): string {
   return DATE_FORMATTER.format(typeof value === 'string' ? new Date(value) : value);
 }
 
+// A check-out as people should read it: "07/12/2026", or with a late check-out (wall-clock time
+// stored with UTC components) "08/12/2026 15:00 (late)". A stale one from before checkOut is
+// ignored.
+export function formatCheckOut(checkOut: string, lateCheckOutAt?: string | null): string {
+  if (!lateCheckOutAt || lateCheckOutAt.slice(0, 10) < checkOut.slice(0, 10)) return formatDate(checkOut);
+  return `${formatDate(lateCheckOutAt.slice(0, 10))} ${lateCheckOutAt.slice(11, 16)} (late)`;
+}
+
 export function formatDateTime(value: string | Date): string {
   return DATE_TIME_FORMATTER.format(typeof value === 'string' ? new Date(value) : value);
 }

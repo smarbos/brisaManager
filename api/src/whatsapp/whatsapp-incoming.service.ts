@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { EmailService } from '../email/email.service';
 import { escapeHtml } from '../common/escape-html';
+import { formatCheckOutForPeople } from '../reservations/late-check-out';
 import { normalizePhoneForWhatsapp } from './phone-normalizer';
 
 // The params Twilio posts for an incoming WhatsApp message (only the ones used here).
@@ -54,7 +55,7 @@ export class WhatsappIncomingService {
       const link = adminOrigin ? `${adminOrigin}/reservations/${reservation.id}` : null;
       paragraphs.push(
         `<p><strong>${escapeHtml(reservation.guestName)}</strong> · ${escapeHtml(number)}<br>` +
-          `Reserva del ${formatDate(reservation.checkIn)} al ${formatDate(reservation.checkOut)}` +
+          `Reserva del ${formatDate(reservation.checkIn)} al ${escapeHtml(formatCheckOutForPeople(reservation.checkOut, reservation.lateCheckOutAt))}` +
           (link ? `<br><a href="${escapeHtml(link)}">${escapeHtml(link)}</a>` : '') +
           '</p>',
       );
@@ -82,7 +83,7 @@ export class WhatsappIncomingService {
       where: { guestPhone: { not: null } },
       orderBy: { checkIn: 'desc' },
       take: CANDIDATE_LIMIT,
-      select: { id: true, guestName: true, guestPhone: true, checkIn: true, checkOut: true, status: true },
+      select: { id: true, guestName: true, guestPhone: true, checkIn: true, checkOut: true, lateCheckOutAt: true, status: true },
     });
     const matches = candidates.filter((r) => normalizePhoneForWhatsapp(r.guestPhone as string) === from);
     // Latest stay first (the query's order); a cancelled one only if nothing else matches.

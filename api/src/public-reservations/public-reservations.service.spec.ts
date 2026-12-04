@@ -46,6 +46,7 @@ describe('PublicReservationsService', () => {
     checkOut: inDays(14),
     paxCount: 2,
     source: 'AIRBNB',
+    lateCheckOutAt: null,
     totalAmount: 100000,
     currency: 'ARS',
     askForPayment: true,
@@ -130,6 +131,7 @@ describe('PublicReservationsService', () => {
 
     expect(result.guestName).toBe('Jane Doe');
     expect(result.source).toBe('AIRBNB');
+    expect(result.lateCheckOutAt).toBeNull();
     expect(result.houseRulesText).toBe('No parties.');
     expect(result.paymentInstructions).toBe('Bank X.');
   });

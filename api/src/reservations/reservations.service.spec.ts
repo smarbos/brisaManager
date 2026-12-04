@@ -549,7 +549,14 @@ describe('ReservationsService', () => {
       await Promise.resolve();
       await Promise.resolve();
 
-      expect(emailService.sendCancellationEmail).toHaveBeenCalledWith('jane@example.com', 'Jane Doe', checkIn, checkOut, '1');
+      expect(emailService.sendCancellationEmail).toHaveBeenCalledWith(
+        'jane@example.com',
+        'Jane Doe',
+        checkIn,
+        checkOut,
+        '1',
+        undefined,
+      );
       expect(eventsService.record).toHaveBeenCalledWith('1', 'CANCELLATION_EMAIL_QUEUED');
     });
 
@@ -657,7 +664,14 @@ describe('ReservationsService', () => {
       await flush();
 
       expect(eventsService.record).toHaveBeenCalledWith('1', 'RESERVATION_CANCELLED');
-      expect(emailService.sendCancellationEmail).toHaveBeenCalledWith('jane@example.com', 'Jane Doe', checkIn, checkOut, '1');
+      expect(emailService.sendCancellationEmail).toHaveBeenCalledWith(
+        'jane@example.com',
+        'Jane Doe',
+        checkIn,
+        checkOut,
+        '1',
+        undefined,
+      );
       expect(eventsService.record).toHaveBeenCalledWith('1', 'CANCELLATION_EMAIL_QUEUED');
     });
 
@@ -711,7 +725,14 @@ describe('ReservationsService', () => {
 
       const result = await service.resendCancellationEmail('1');
 
-      expect(emailService.sendCancellationEmail).toHaveBeenCalledWith('jane@example.com', 'Jane Doe', checkIn, checkOut, '1');
+      expect(emailService.sendCancellationEmail).toHaveBeenCalledWith(
+        'jane@example.com',
+        'Jane Doe',
+        checkIn,
+        checkOut,
+        '1',
+        undefined,
+      );
       expect(eventsService.record).toHaveBeenCalledWith('1', 'CANCELLATION_EMAIL_QUEUED');
       expect(result.sent).toBe(true);
     });
@@ -763,7 +784,11 @@ describe('ReservationsService', () => {
           id: undefined,
           status: { not: 'CANCELLED' },
           checkIn: { lt: new Date('2026-05-04') },
-          checkOut: { gt: new Date('2026-05-02') },
+          // A late check-out on a later day holds the night before it too.
+          OR: [
+            { checkOut: { gt: new Date('2026-05-02') } },
+            { lateCheckOutAt: { gte: new Date('2026-05-03') } },
+          ],
         },
       });
       expect(result).toEqual([{ id: 'res-1' }]);

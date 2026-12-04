@@ -20,6 +20,15 @@ describe('whatsapp templates', () => {
     process.env = { ...originalEnv };
   });
 
+  it('puts the late check-out in place of the check-out date when there is one', () => {
+    const late = { ...reservation, lateCheckOutAt: new Date('2026-12-16T15:00:00.000Z') };
+    const expected = '16/12/2026 a las 15:00 (late check-out)';
+
+    expect(checkinLinkMessage(late).variables['3']).toBe(expected);
+    expect(reservationReminderMessage(late).variables['3']).toBe(expected);
+    expect(checkinLinkMessage({ ...late, ...{ } }).fallbackBody).toContain(`al ${expected}`);
+  });
+
   it('builds the check-in link message with numbered variables and the token last', () => {
     expect(checkinLinkMessage(reservation)).toEqual({
       templateSid: 'HXcheckin',

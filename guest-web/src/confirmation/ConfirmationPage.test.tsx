@@ -100,6 +100,27 @@ describe('ConfirmationPage', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows an agreed late check-out under the check-out date on step 1', async () => {
+    vi.spyOn(publicApi, 'getReservationByToken').mockResolvedValue({
+      ...baseReservation,
+      lateCheckOutAt: '2026-03-06T15:00:00.000Z',
+    });
+
+    renderAt('tok-1');
+
+    const note = await screen.findByText(/programado para el/i);
+    expect(note).toHaveTextContent('Tenés un late check-out programado para el 06/03/2026 a las 15:00.');
+  });
+
+  it('shows no late check-out note when there is none', async () => {
+    vi.spyOn(publicApi, 'getReservationByToken').mockResolvedValue({ ...baseReservation, lateCheckOutAt: null });
+
+    renderAt('tok-1');
+
+    await screen.findByText(/confirmá tu reserva/i);
+    expect(screen.queryByText(/late check-out/i)).not.toBeInTheDocument();
+  });
+
   it('hides the total-stay amount on step 1 when no total is known yet', async () => {
     vi.spyOn(publicApi, 'getReservationByToken').mockResolvedValue({ ...baseReservation, totalAmount: 0 });
 
@@ -132,7 +153,7 @@ describe('ConfirmationPage', () => {
         email: 'jane@example.com',
         documentType: 'DNI',
         documentNumber: '12.345.678',
-        marketingConsent: false,
+        marketingConsent: true,
       }),
     );
   });
@@ -222,7 +243,7 @@ describe('ConfirmationPage', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('Elegí el país emisor del pasaporte.');
   });
 
-  it('leaves the marketing opt-in unchecked by default and sends it when ticked', async () => {
+  it('has the marketing opt-in ticked by default and sends false when the guest unticks it', async () => {
     vi.spyOn(publicApi, 'getReservationByToken').mockResolvedValue({ ...baseReservation });
     const confirmSpy = vi
       .spyOn(publicApi, 'confirmDates')
@@ -233,7 +254,7 @@ describe('ConfirmationPage', () => {
     await screen.findByText(/confirmá tu reserva/i);
 
     const optIn = screen.getByLabelText(/novedades y promociones/i);
-    expect(optIn).not.toBeChecked();
+    expect(optIn).toBeChecked();
 
     fireEvent.change(screen.getByLabelText(/nombre completo/i), { target: { value: 'Jane Doe' } });
     fireEvent.change(screen.getByLabelText(/celular/i), { target: { value: '2235550123' } });
@@ -243,7 +264,7 @@ describe('ConfirmationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /confirmar fechas y huéspedes/i }));
 
     await waitFor(() =>
-      expect(confirmSpy).toHaveBeenCalledWith('tok-1', expect.objectContaining({ marketingConsent: true })),
+      expect(confirmSpy).toHaveBeenCalledWith('tok-1', expect.objectContaining({ marketingConsent: false })),
     );
   });
 

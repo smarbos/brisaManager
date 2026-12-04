@@ -33,3 +33,22 @@ export function formatLateCheckOutForPeople(value: Date): string {
   const [year, month, day] = date.split('-');
   return `${day}/${month}/${year} ${time}`;
 }
+
+// The day the guest actually leaves, as midnight UTC: the late check-out's day when it's later
+// than checkOut, else checkOut. Never earlier than checkOut (a stale late check-out from before a
+// changed checkOut is ignored).
+export function departureDay(checkOut: Date, lateCheckOutAt: Date | null | undefined): Date {
+  if (!lateCheckOutAt) return checkOut;
+  const lateDay = new Date(`${lateCheckOutAt.toISOString().slice(0, 10)}T00:00:00.000Z`);
+  return lateDay > checkOut ? lateDay : checkOut;
+}
+
+// How a check-out reads anywhere a person sees it: "07/12/2026", or with a late check-out
+// "08/12/2026 a las 15:00 (late check-out)". A stale one from before checkOut is ignored.
+export function formatCheckOutForPeople(checkOut: Date, lateCheckOutAt: Date | null | undefined): string {
+  const [year, month, day] = checkOut.toISOString().slice(0, 10).split('-');
+  const plain = `${day}/${month}/${year}`;
+  if (!lateCheckOutAt || isLateCheckOutBeforeCheckOut(lateCheckOutAt, checkOut)) return plain;
+  const [date, time] = formatLateCheckOutForPeople(lateCheckOutAt).split(' ');
+  return `${date} a las ${time} (late check-out)`;
+}

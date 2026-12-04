@@ -19,7 +19,7 @@ import {
   tableTdClass as tdClass,
   useTwoStepConfirm,
 } from '../ui';
-import { formatDate } from '../lib/date';
+import { formatCheckOut, formatDate } from '../lib/date';
 import { shortId } from '../lib/id';
 import { sourceLabel, statusLabel, statusBadgeTone, getReservationWarnings } from '../lib/labels';
 
@@ -198,7 +198,7 @@ export function ReservationListPage() {
                   )}
                 </td>
                 <td className={tdClass}>{formatDate(r.checkIn)}</td>
-                <td className={tdClass}>{formatDate(r.checkOut)}</td>
+                <td className={tdClass}>{formatCheckOut(r.checkOut, r.lateCheckOutAt)}</td>
                 <td className={tdClass}>{sourceLabel(r.source)}</td>
                 <td className={tdClass}>
                   {Number(r.totalAmount) > 0

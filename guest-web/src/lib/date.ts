@@ -16,6 +16,14 @@ export function formatDate(value: string | Date): string {
   return DATE_FORMATTER.format(typeof value === 'string' ? new Date(value) : value);
 }
 
+// A late check-out: stored as the house's wall-clock time with UTC components, so the UTC
+// reading *is* the local day and time — "08/12/2026 a las 15:00".
+export function formatLateCheckOut(value: string): string {
+  const date = new Date(value);
+  const time = `${String(date.getUTCHours()).padStart(2, '0')}:${String(date.getUTCMinutes()).padStart(2, '0')}`;
+  return `${DATE_FORMATTER.format(date)} a las ${time}`;
+}
+
 export function formatDateTime(value: string | Date): string {
   return DATE_TIME_FORMATTER.format(typeof value === 'string' ? new Date(value) : value);
 }

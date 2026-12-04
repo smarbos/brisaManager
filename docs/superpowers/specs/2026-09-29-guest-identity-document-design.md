@@ -95,7 +95,7 @@ Fields, in order:
 2. **Tipo de documento**: select with `DNI` (default) and `Pasaporte`.
 3. **País emisor**: only shown for Pasaporte. A searchable select of countries, names from `Intl.DisplayNames(['es'])`.
 4. **Número de documento**.
-5. **Marketing opt-in**, unchecked by default: "Quiero recibir novedades y promociones de La Brisa por email."
+5. **Marketing opt-in**, checked by default (changed 2026-12-04; was unchecked), the guest can untick it: "Quiero recibir novedades y promociones de La Brisa por email."
 6. **Short privacy note** directly above the submit button: *"Usamos tus datos para gestionar tu reserva y registrar tu estadía. Tu número de documento se guarda cifrado."* A **"Cómo tratamos tus datos"** link toggles an inline expandable panel with the full notice below.
 
 Document type, country (for passports) and number are **required**, both client-side and in `ConfirmDatesDto`. The API validates with `normalizeDocument` and returns a 400 with the Spanish message on failure.
