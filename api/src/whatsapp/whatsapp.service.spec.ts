@@ -3,11 +3,41 @@ const mockTwilioConstructor = jest.fn().mockImplementation(() => ({ messages: { 
 
 jest.mock('twilio', () => mockTwilioConstructor);
 
+import { WhatsappMessage } from '@prisma/client';
 import { WhatsappService } from './whatsapp.service';
 
-describe('WhatsappService', () => {
+// An outbox entry as the dispatcher hands it over: a freeform body unless a template is given.
+function entry(overrides: Partial<WhatsappMessage> = {}): WhatsappMessage {
+  return {
+    id: 'wa-1',
+    reservationId: 'res-1',
+    kind: 'CHECKIN_LINK',
+    twilioSid: null,
+    status: 'dispatching',
+    errorCode: null,
+    errorMessage: null,
+    to: '+54 9 11 2233-4455',
+    contentSid: null,
+    contentVariables: null,
+    body: 'Hola!',
+    staffRequested: false,
+    sendAt: new Date(),
+    sentAt: null,
+    abortedAt: null,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
+
+const template = {
+  contentSid: 'HX123',
+  contentVariables: JSON.stringify({ '1': 'María', '2': 'tok-1' }),
+  body: null,
+};
+
+describe('WhatsappService.deliver', () => {
   let service: WhatsappService;
-  let deliveryService: { recordSend: jest.Mock };
   const originalEnv = process.env;
 
   afterEach(() => {
@@ -23,18 +53,17 @@ describe('WhatsappService', () => {
     process.env.TWILIO_ACCOUNT_SID = 'ACtest';
     process.env.TWILIO_AUTH_TOKEN = 'test-token';
     process.env.TWILIO_WHATSAPP_FROM = 'whatsapp:+14155238886';
-    // No https origin: no statusCallback, so these tests see Twilio's call exactly as before.
+    // No https origin: no statusCallback, so these tests see Twilio's call exactly as sent.
     delete process.env.API_ORIGIN;
-    deliveryService = { recordSend: jest.fn() };
-    service = new WhatsappService(deliveryService as never);
+    service = new WhatsappService();
   });
 
-  it('sends a message to a normalized phone number and returns true', async () => {
-    createMock.mockResolvedValue({ sid: 'SM123' });
+  it('sends a freeform body to the normalized phone and returns the accepted outcome', async () => {
+    createMock.mockResolvedValue({ sid: 'SM123', status: 'queued' });
 
-    const result = await service.sendMessage('+54 9 11 2233-4455', 'Hola!');
+    const outcome = await service.deliver(entry());
 
-    expect(result).toBe(true);
+    expect(outcome).toEqual({ accepted: true, twilioSid: 'SM123', status: 'queued' });
     expect(createMock).toHaveBeenCalledWith({
       from: 'whatsapp:+14155238886',
       to: 'whatsapp:+5491122334455',
@@ -42,154 +71,73 @@ describe('WhatsappService', () => {
     });
   });
 
-  it('returns false and never calls Twilio when the phone cannot be normalized', async () => {
-    const result = await service.sendMessage('not a phone number', 'Hola!');
+  it('sends a stored template with its variables and no body', async () => {
+    createMock.mockResolvedValue({ sid: 'SM123' });
 
-    expect(result).toBe(false);
+    const outcome = await service.deliver(entry(template));
+
+    expect(outcome).toEqual({ accepted: true, twilioSid: 'SM123', status: 'queued' });
+    expect(createMock).toHaveBeenCalledWith({
+      from: 'whatsapp:+14155238886',
+      to: 'whatsapp:+5491122334455',
+      contentSid: 'HX123',
+      contentVariables: JSON.stringify({ '1': 'María', '2': 'tok-1' }),
+    });
+  });
+
+  it('rejects an invalid phone without calling Twilio', async () => {
+    const outcome = await service.deliver(entry({ to: 'not a phone number' }));
+
+    expect(outcome).toEqual({ accepted: false, errorCode: null, errorMessage: 'Teléfono inválido para WhatsApp' });
     expect(createMock).not.toHaveBeenCalled();
   });
 
-  it('returns false when the Twilio API call throws', async () => {
-    createMock.mockRejectedValue(new Error('Twilio is down'));
+  it("returns Twilio's refusal with its error code", async () => {
+    createMock.mockRejectedValue(Object.assign(new Error('Not a WhatsApp number'), { code: 63003 }));
 
-    const result = await service.sendMessage('+5491122334455', 'Hola!');
+    const outcome = await service.deliver(entry());
 
-    expect(result).toBe(false);
+    expect(outcome).toEqual({ accepted: false, errorCode: '63003', errorMessage: 'Not a WhatsApp number' });
   });
 
-  it('returns false, without throwing, when the Twilio client fails to construct', async () => {
+  it('does not throw when the Twilio client fails to construct', async () => {
     mockTwilioConstructor.mockImplementationOnce(() => {
       throw new Error('Authentication Error - invalid username');
     });
 
-    const result = await service.sendMessage('+5491122334455', 'Hola!');
+    const outcome = await service.deliver(entry());
 
-    expect(result).toBe(false);
+    expect(outcome.accepted).toBe(false);
     expect(createMock).not.toHaveBeenCalled();
   });
 
   it('does not attempt to construct the Twilio client during instantiation', () => {
     mockTwilioConstructor.mockClear();
 
-    new WhatsappService(deliveryService as never);
+    new WhatsappService();
 
     expect(mockTwilioConstructor).not.toHaveBeenCalled();
   });
-  describe('sendTemplate', () => {
-    const message = {
-      templateSid: 'HX123',
-      variables: { '1': 'María', '2': 'tok-1' },
-      fallbackBody: 'Hola María, entrá acá: https://x/r/tok-1',
-    };
 
-    it('sends the approved template with stringified variables and no body', async () => {
-      createMock.mockResolvedValue({ sid: 'SM123' });
+  it('registers the status callback only for an https API origin', async () => {
+    createMock.mockResolvedValue({ sid: 'SM123' });
+    process.env.API_ORIGIN = 'https://api.labrisa.com.ar/';
 
-      const result = await service.sendTemplate('+5491122334455', message);
+    await service.deliver(entry());
 
-      expect(result).toBe(true);
-      expect(createMock).toHaveBeenCalledWith({
-        from: 'whatsapp:+14155238886',
-        to: 'whatsapp:+5491122334455',
-        contentSid: 'HX123',
-        contentVariables: JSON.stringify({ '1': 'María', '2': 'tok-1' }),
-      });
-    });
+    expect(createMock).toHaveBeenCalledWith(
+      expect.objectContaining({ statusCallback: 'https://api.labrisa.com.ar/webhooks/twilio/whatsapp-status' }),
+    );
 
-    it('falls back to the freeform body when no template SID is configured', async () => {
-      createMock.mockResolvedValue({ sid: 'SM123' });
+    createMock.mockClear();
+    process.env.API_ORIGIN = 'http://localhost:3001';
 
-      const result = await service.sendTemplate('+5491122334455', { ...message, templateSid: undefined });
+    await service.deliver(entry());
 
-      expect(result).toBe(true);
-      expect(createMock).toHaveBeenCalledWith({
-        from: 'whatsapp:+14155238886',
-        to: 'whatsapp:+5491122334455',
-        body: 'Hola María, entrá acá: https://x/r/tok-1',
-      });
-    });
-
-    it('returns false when the phone cannot be normalized', async () => {
-      const result = await service.sendTemplate('not a phone number', message);
-
-      expect(result).toBe(false);
-      expect(createMock).not.toHaveBeenCalled();
-    });
-
-    it('returns false when Twilio rejects the template send', async () => {
-      createMock.mockRejectedValue(new Error('Content SID not found'));
-
-      const result = await service.sendTemplate('+5491122334455', message);
-
-      expect(result).toBe(false);
-    });
-  });
-  describe('delivery tracking', () => {
-    const context = { reservationId: 'res-1', kind: 'CHECKIN_LINK' as const };
-
-    it('records an accepted send with its Twilio SID and status', async () => {
-      createMock.mockResolvedValue({ sid: 'SM123', status: 'queued' });
-
-      await service.sendMessage('+5491122334455', 'Hola!', context);
-
-      expect(deliveryService.recordSend).toHaveBeenCalledWith(context, {
-        accepted: true,
-        twilioSid: 'SM123',
-        status: 'queued',
-      });
-    });
-
-    it('records a Twilio refusal as rejected, with Twilio\'s error code', async () => {
-      createMock.mockRejectedValue(Object.assign(new Error('Not a WhatsApp number'), { code: 63003 }));
-
-      const result = await service.sendMessage('+5491122334455', 'Hola!', context);
-
-      expect(result).toBe(false);
-      expect(deliveryService.recordSend).toHaveBeenCalledWith(context, {
-        accepted: false,
-        errorCode: '63003',
-        errorMessage: 'Not a WhatsApp number',
-      });
-    });
-
-    it('records an invalid phone as rejected without calling Twilio', async () => {
-      await service.sendMessage('not a phone', 'Hola!', context);
-
-      expect(createMock).not.toHaveBeenCalled();
-      expect(deliveryService.recordSend).toHaveBeenCalledWith(context, expect.objectContaining({ accepted: false }));
-    });
-
-    it('records nothing when no context is given', async () => {
-      createMock.mockResolvedValue({ sid: 'SM123' });
-
-      await service.sendMessage('+5491122334455', 'Hola!');
-
-      expect(deliveryService.recordSend).not.toHaveBeenCalled();
-    });
-
-    it('registers the status callback only for an https API origin', async () => {
-      createMock.mockResolvedValue({ sid: 'SM123' });
-      process.env.API_ORIGIN = 'https://api.labrisa.com.ar/';
-
-      await service.sendMessage('+5491122334455', 'Hola!', context);
-
-      expect(createMock).toHaveBeenCalledWith(
-        expect.objectContaining({ statusCallback: 'https://api.labrisa.com.ar/webhooks/twilio/whatsapp-status' }),
-      );
-
-      createMock.mockClear();
-      process.env.API_ORIGIN = 'http://localhost:3001';
-
-      await service.sendMessage('+5491122334455', 'Hola!', context);
-
-      expect(createMock.mock.calls[0][0]).not.toHaveProperty('statusCallback');
-    });
+    expect(createMock.mock.calls[0][0]).not.toHaveProperty('statusCallback');
   });
 
   describe('debug mode', () => {
-    const context = { reservationId: 'res-1', kind: 'CHECKIN_LINK' as const };
-    const message = { templateSid: 'HX123', variables: { '1': 'María' }, fallbackBody: 'Hola María' };
-
     beforeEach(() => {
       process.env.DEBUG_MODE = 'true';
       createMock.mockResolvedValue({ sid: 'SM123', status: 'queued' });
@@ -198,9 +146,9 @@ describe('WhatsappService', () => {
     it('sends to WHATSAPP_DEBUG_RECIPIENT instead of the guest', async () => {
       process.env.WHATSAPP_DEBUG_RECIPIENT = '+54 9 223 555-0101';
 
-      const result = await service.sendTemplate('+5491122334455', message, context);
+      const outcome = await service.deliver(entry(template));
 
-      expect(result).toBe(true);
+      expect(outcome.accepted).toBe(true);
       expect(createMock).toHaveBeenCalledTimes(1);
       expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ to: 'whatsapp:+5492235550101' }));
     });
@@ -208,23 +156,22 @@ describe('WhatsappService', () => {
     it.each([undefined, '', 'not a phone'])('sends nothing when the debug recipient is %p', async (recipient) => {
       if (recipient !== undefined) process.env.WHATSAPP_DEBUG_RECIPIENT = recipient;
 
-      const result = await service.sendTemplate('+5491122334455', message, context);
+      const outcome = await service.deliver(entry(template));
 
-      expect(result).toBe(false);
-      expect(createMock).not.toHaveBeenCalled();
-      expect(deliveryService.recordSend).toHaveBeenCalledWith(context, {
+      expect(outcome).toEqual({
         accepted: false,
         errorCode: null,
         errorMessage: expect.stringContaining('Modo debug'),
       });
+      expect(createMock).not.toHaveBeenCalled();
     });
 
     it('still rejects an invalid guest phone', async () => {
       process.env.WHATSAPP_DEBUG_RECIPIENT = '+54 9 223 555-0101';
 
-      const result = await service.sendTemplate('not a phone number', message, context);
+      const outcome = await service.deliver(entry({ to: 'not a phone number' }));
 
-      expect(result).toBe(false);
+      expect(outcome.accepted).toBe(false);
       expect(createMock).not.toHaveBeenCalled();
     });
 
@@ -232,7 +179,7 @@ describe('WhatsappService', () => {
       process.env.DEBUG_MODE = 'false';
       process.env.WHATSAPP_DEBUG_RECIPIENT = '+54 9 223 555-0101';
 
-      await service.sendTemplate('+5491122334455', message, context);
+      await service.deliver(entry());
 
       expect(createMock).toHaveBeenCalledWith(expect.objectContaining({ to: 'whatsapp:+5491122334455' }));
     });

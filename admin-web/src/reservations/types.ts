@@ -6,10 +6,20 @@ export type WhatsappMessageKind = 'CHECKIN_LINK' | 'RESERVATION_REMINDER' | 'DEP
 // The latest send of one WhatsApp message kind. `status` is a Twilio MessageStatus, or
 // "rejected" when Twilio refused it outright (or it never reached Twilio).
 export interface WhatsappMessageStatus {
+  id?: string;
   kind: WhatsappMessageKind;
   status: string;
   errorCode: string | null;
   createdAt?: string;
+}
+
+// A WhatsApp message in the outbox: "pending" until sendAt (cancellable), then "dispatching"
+// for the moment it takes to go out.
+export interface ScheduledWhatsappMessage {
+  id: string;
+  kind: WhatsappMessageKind;
+  status: 'pending' | 'dispatching';
+  sendAt: string;
 }
 
 export type DocumentType = 'DNI' | 'PASAPORTE';
@@ -70,6 +80,8 @@ export interface Reservation extends DocumentFields {
   whatsappIssues?: WhatsappMessageStatus[];
   // Detail only: the latest send of each message kind.
   whatsappMessages?: WhatsappMessageStatus[];
+  // Detail only: WhatsApp messages still waiting their 5 minutes (or going out right now).
+  scheduledWhatsappMessages?: ScheduledWhatsappMessage[];
   // Detail only: the linked guest's marketing opt-in date, or null.
   guestMarketingConsentAt?: string | null;
 }

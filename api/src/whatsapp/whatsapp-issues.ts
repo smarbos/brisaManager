@@ -2,9 +2,12 @@ import { WhatsappMessageKind } from '@prisma/client';
 import { isProblemStatus } from './whatsapp-message-status';
 
 export interface LatestWhatsappMessage {
+  id?: string;
   kind: WhatsappMessageKind;
   status: string;
   errorCode: string | null;
+  // When it goes out, while it waits in the outbox; null for messages from before the outbox.
+  sendAt?: Date | null;
   createdAt: Date;
 }
 

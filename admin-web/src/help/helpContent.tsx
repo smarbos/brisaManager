@@ -8,6 +8,7 @@ import {
   CHANNEL_SYNC_EVERY_MINUTES,
   DEVICE_OFFLINE_MINUTES,
   EMAIL_WAIT_MINUTES,
+  WHATSAPP_WAIT_MINUTES,
   ESCALATION_CONTACT,
   GOOGLE_CALENDAR_PULL_EVERY_MINUTES,
   GUEST_LINK_DAYS_AFTER_CHECKOUT,
@@ -138,7 +139,8 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
           </li>
           <li>
             <strong>El huésped recibe su link de check-in</strong>: por email si tiene email (sale a los{' '}
-            {EMAIL_WAIT_MINUTES} minutos) y por WhatsApp si tiene teléfono. En Airbnb, además, vos pegás el mensaje con
+            {EMAIL_WAIT_MINUTES} minutos) y por WhatsApp si tiene teléfono (también a los {WHATSAPP_WAIT_MINUTES}{' '}
+            minutos). En Airbnb, además, vos pegás el mensaje con
             el link en el chat. <SeeAlso to="mensajes-automaticos">Mensajes automáticos</SeeAlso>.
           </li>
           <li>
@@ -375,8 +377,9 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
             confirmación final.
           </li>
           <li>
-            <strong>Pedirle el pago otra vez</strong>: <Ui>Enviar pedido de pago por WhatsApp</Ui> le manda en el
-            momento el recordatorio de pago. Después de eso, el recordatorio automático ya no sale. Solo funciona si
+            <strong>Pedirle el pago otra vez</strong>: <Ui>Enviar pedido de pago por WhatsApp</Ui> le manda el
+            recordatorio de pago a los {WHATSAPP_WAIT_MINUTES} minutos. Una vez enviado, el recordatorio automático ya
+            no sale. Solo funciona si
             tiene teléfono, se le pide el pago y todavía no lo marcaste.
           </li>
           <li>
@@ -395,7 +398,9 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
         <P>
           Todo lo que el sistema le manda al huésped o al personal. Los emails al huésped esperan {EMAIL_WAIT_MINUTES}{' '}
           minutos antes de salir: mientras tanto los podés frenar en <Screen to="/emails">Emails</Screen> con{' '}
-          <Ui>Abortar</Ui>.
+          <Ui>Abortar</Ui>. Los WhatsApp también esperan {WHATSAPP_WAIT_MINUTES} minutos: los ves en la reserva, en{' '}
+          <Ui>WhatsApp programados</Ui>, y los frenás con <Ui>Cancelar envío</Ui>. Mientras uno espera, no se puede
+          mandar otro igual a la misma reserva.
         </P>
         <div className="overflow-x-auto">
           <table className="w-full min-w-[640px] text-left text-sm">
@@ -417,7 +422,7 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
               <tr>
                 <td className="py-2 pr-4 font-medium text-heading">WhatsApp con el link</td>
                 <td className="py-2 pr-4">WhatsApp</td>
-                <td className="py-2 pr-4">Al crear la reserva</td>
+                <td className="py-2 pr-4">Al crear la reserva ({WHATSAPP_WAIT_MINUTES} minutos después)</td>
                 <td className="py-2">Tiene teléfono y se eligió avisar al huésped</td>
               </tr>
               <tr>
@@ -426,8 +431,9 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
                 </td>
                 <td className="py-2 pr-4">WhatsApp</td>
                 <td className="py-2 pr-4">
-                  A las {WHATSAPP_REMINDERS_HOUR}, una sola vez, cuando pasaron {paymentAfter} desde el primer mensaje
-                  (email o WhatsApp)
+                  A las {WHATSAPP_REMINDERS_HOUR} (sale {WHATSAPP_WAIT_MINUTES} minutos después), una sola vez, cuando
+                  pasaron {paymentAfter} desde el primer mensaje (email o WhatsApp). Si lo cancelás, no se vuelve a
+                  programar solo
                 </td>
                 <td className="py-2">
                   Tiene teléfono, se le pide el pago, no está marcado como recibido, el check-in no pasó y no está
@@ -438,7 +444,8 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
                 <td className="py-2 pr-4 font-medium text-heading">Recordatorio de reserva</td>
                 <td className="py-2 pr-4">WhatsApp</td>
                 <td className="py-2 pr-4">
-                  A las {WHATSAPP_REMINDERS_HOUR}, {reminderBefore} antes del check-in
+                  A las {WHATSAPP_REMINDERS_HOUR} (sale {WHATSAPP_WAIT_MINUTES} minutos después), {reminderBefore} antes
+                  del check-in
                 </td>
                 <td className="py-2">Está Confirmada ese día y tiene teléfono</td>
               </tr>
@@ -563,7 +570,8 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
           <List>
             <li>
               <Ui>Reenviar email de confirmación</Ui> y <Ui>Enviar link por WhatsApp</Ui>: le mandan el link al
-              huésped, aunque ya se le haya mandado.
+              huésped, aunque ya se le haya mandado. Los dos esperan {EMAIL_WAIT_MINUTES} minutos; el WhatsApp se
+              cancela ahí mismo, en <Ui>WhatsApp programados</Ui>, y el botón no aparece mientras uno espera.
             </li>
             <li>
               <Ui>Marcar pago como recibido</Ui>, <Ui>Marcar depósito como recibido</Ui>,{' '}
@@ -571,7 +579,8 @@ export function HelpContent({ live }: { live: HelpLiveValues }) {
               confirma y sale el email final.
             </li>
             <li>
-              <Ui>Enviar pedido de pago por WhatsApp</Ui>: le manda el recordatorio de pago ahora.
+              <Ui>Enviar pedido de pago por WhatsApp</Ui>: le manda el recordatorio de pago, a los{' '}
+              {WHATSAPP_WAIT_MINUTES} minutos.
             </li>
             <li>
               <Ui>Reenviar email de confirmación final</Ui> (solo con la reserva Confirmada) y{' '}

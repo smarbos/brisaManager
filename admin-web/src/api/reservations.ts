@@ -66,6 +66,11 @@ export function sendInitialWhatsapp(id: string): Promise<ResendEmailResult> {
   return apiClient.request(`/reservations/${id}/send-initial-whatsapp`, { method: 'POST' });
 }
 
+// Cancels a WhatsApp message during its 5-minute wait. 409 once it's no longer waiting.
+export function abortWhatsappMessage(messageId: string): Promise<unknown> {
+  return apiClient.request(`/whatsapp-messages/${messageId}/abort`, { method: 'POST' });
+}
+
 export function sendPaymentRequest(id: string): Promise<ResendEmailResult> {
   return apiClient.request(`/reservations/${id}/send-payment-request`, { method: 'POST' });
 }

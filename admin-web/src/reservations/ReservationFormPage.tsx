@@ -54,6 +54,7 @@ import { formatDate, formatDateTime, formatTime } from '../lib/date';
 import { defaultPaymentRequests } from '../lib/payment-requests';
 import { shortId } from '../lib/id';
 import { sourceLabel, eventTypeLabel, whatsappKindTitle, whatsappStatusLabel } from '../lib/labels';
+import { ScheduledWhatsappList } from './ScheduledWhatsappList';
 
 const emptyForm = {
   guestName: '',
@@ -86,6 +87,9 @@ type ActionKey =
   | 'markDeposit'
   | 'returnDeposit'
   | 'cancel';
+
+// How often the page checks back while a WhatsApp waits in the outbox.
+const SCHEDULED_WHATSAPP_REFRESH_MS = 15_000;
 
 function StepIcon({ done }: { done: boolean }) {
   return (
@@ -271,6 +275,23 @@ export function ReservationFormPage() {
     loadReservation();
   }, [id]);
 
+  // While a WhatsApp waits in the outbox, check back every so often so the page shows it went
+  // out (or failed) without a manual reload. Only the record and its history: the form keeps
+  // whatever is being edited.
+  const hasScheduledWhatsapp = (reservationRecord?.scheduledWhatsappMessages?.length ?? 0) > 0;
+  useEffect(() => {
+    if (!id || !hasScheduledWhatsapp) return;
+    const timer = setInterval(() => {
+      getReservation(id)
+        .then(setReservationRecord)
+        .catch(() => undefined);
+      listReservationEvents(id)
+        .then(setEvents)
+        .catch(() => undefined);
+    }, SCHEDULED_WHATSAPP_REFRESH_MS);
+    return () => clearInterval(timer);
+  }, [id, hasScheduledWhatsapp]);
+
   useEffect(() => {
     if (!form.checkIn || !form.checkOut) {
       setOverlaps([]);
@@ -348,7 +369,7 @@ export function ReservationFormPage() {
       const { sent } = await sendInitialWhatsapp(id);
       loadReservation();
       if (!sent) {
-        setActionError('El WhatsApp no pudo enviarse. Revisá el historial de eventos para más detalles.');
+        setActionError('El WhatsApp no se pudo programar. Revisá el historial de eventos para más detalles.');
       }
     } catch {
       setActionError('No se pudo enviar el link por WhatsApp. Por favor, intentá de nuevo.');
@@ -365,7 +386,7 @@ export function ReservationFormPage() {
       const { sent } = await sendPaymentRequest(id);
       loadReservation();
       if (!sent) {
-        setActionError('El pedido de pago no pudo enviarse. Revisá el historial de eventos para más detalles.');
+        setActionError('El pedido de pago no se pudo programar. Revisá el historial de eventos para más detalles.');
       }
     } catch {
       setActionError('No se pudo enviar el pedido de pago. Por favor, intentá de nuevo.');
@@ -526,7 +547,12 @@ export function ReservationFormPage() {
     }
   }
 
+  const scheduledWhatsapps = reservationRecord?.scheduledWhatsappMessages ?? [];
+  const checkinWhatsappScheduled = scheduledWhatsapps.some((message) => message.kind === 'CHECKIN_LINK');
+  const paymentWhatsappScheduled = scheduledWhatsapps.some((message) => message.kind === 'DEPOSIT_REMINDER');
+  // Not while one is already waiting: the API refuses a second one on top of it.
   const canRequestPayment =
+    !paymentWhatsappScheduled &&
     reservationRecord != null &&
     reservationRecord.askForPayment &&
     !reservationRecord.confirmationPaymentReceivedAt &&
@@ -885,7 +911,7 @@ export function ReservationFormPage() {
                     )}
                   </div>
                 </div>
-                {reservationRecord.guestPhone && (
+                {reservationRecord.guestPhone && !checkinWhatsappScheduled && (
                   <Button
                     type="button"
                     variant="secondary"
@@ -906,6 +932,15 @@ export function ReservationFormPage() {
                       </li>
                     ))}
                   </ul>
+                </li>
+              )}
+              {scheduledWhatsapps.length > 0 && (
+                <li className="py-3 pl-8">
+                  <p className="font-medium text-text">WhatsApp programados</p>
+                  <p className="mb-2 text-sm text-text-muted">
+                    Cada WhatsApp espera 5 minutos antes de enviarse: mientras tanto lo podés cancelar.
+                  </p>
+                  <ScheduledWhatsappList messages={scheduledWhatsapps} onChanged={loadReservation} />
                 </li>
               )}
               <li className="flex items-start gap-3 py-3">

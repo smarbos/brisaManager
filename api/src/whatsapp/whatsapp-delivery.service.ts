@@ -3,14 +3,14 @@ import { WhatsappMessageKind } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReservationEventsService } from '../reservation-events/reservation-events.service';
 import { LatestWhatsappMessage } from './whatsapp-issues';
+import { KIND_LABELS } from './whatsapp-outbox.service';
 import {
   REJECTED_STATUS,
   isUndeliveredStatus,
   shouldApplyStatus,
 } from './whatsapp-message-status';
 
-// Which reservation a send is for, and which of its messages it is — passed by every
-// caller of WhatsappService.sendTemplate() so the attempt can be tracked.
+// Which reservation a send is for, and which of its messages it is.
 export interface WhatsappSendContext {
   reservationId: string;
   kind: WhatsappMessageKind;
@@ -19,12 +19,6 @@ export interface WhatsappSendContext {
 export type WhatsappSendOutcome =
   | { accepted: true; twilioSid: string; status: string }
   | { accepted: false; errorCode: string | null; errorMessage: string };
-
-const KIND_LABELS: Record<WhatsappMessageKind, string> = {
-  CHECKIN_LINK: 'Link de check-in',
-  RESERVATION_REMINDER: 'Recordatorio de reserva',
-  DEPOSIT_REMINDER: 'Recordatorio de pago',
-};
 
 @Injectable()
 export class WhatsappDeliveryService {
@@ -112,10 +106,12 @@ export class WhatsappDeliveryService {
       where: { reservationId: { in: reservationIds } },
       orderBy: { createdAt: 'desc' },
       select: {
+        id: true,
         reservationId: true,
         kind: true,
         status: true,
         errorCode: true,
+        sendAt: true,
         createdAt: true,
       },
     });

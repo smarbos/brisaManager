@@ -1,11 +1,11 @@
-import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReservationEventsService } from '../reservation-events/reservation-events.service';
 import { EmailService } from '../email/email.service';
 import { ReservationConfirmationService } from '../reservation-confirmation/reservation-confirmation.service';
 import { GoogleCalendarPushService } from '../google-calendar/google-calendar-push.service';
 import { GuestsService } from '../guests/guests.service';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { WhatsappOutboxService } from '../whatsapp/whatsapp-outbox.service';
 import { WhatsappDeliveryService } from '../whatsapp/whatsapp-delivery.service';
 import { computeWhatsappIssues } from '../whatsapp/whatsapp-issues';
 import { checkinLinkMessage, depositReminderMessage } from '../whatsapp/whatsapp-templates';
@@ -46,7 +46,7 @@ export class ReservationsService {
     private readonly confirmationService: ReservationConfirmationService,
     private readonly googleCalendarPushService: GoogleCalendarPushService,
     private readonly guestsService: GuestsService,
-    private readonly whatsappService: WhatsappService,
+    private readonly whatsappOutbox: WhatsappOutboxService,
     private readonly whatsappDeliveryService: WhatsappDeliveryService,
     private readonly documentCrypto: DocumentCryptoService,
   ) {}
@@ -195,8 +195,10 @@ export class ReservationsService {
 
   // The same guest link as sendInitialEmail(), over WhatsApp, using the Meta-approved
   // `checkin_link` template (see whatsapp-templates.ts). Public so ChannelImportService can
-  // send it for imported reservations and sendInitialWhatsappById() can retry on demand.
-  // Never rejects — channel-import calls it fire-and-forget — and returns whether it sent.
+  // queue it for imported reservations and sendInitialWhatsappById() can retry on demand.
+  // It's queued, not sent: it waits 5 minutes in the WhatsApp outbox, where staff can cancel it,
+  // and the "sent" stamp and event come when it actually goes out (WhatsappOutboxService).
+  // Never rejects — channel-import calls it fire-and-forget — and returns whether it was queued.
   // A failure is recorded as a reservation event, without a staff alert email: WhatsApp is
   // an additional channel, same handling as the daily reminders.
   async sendInitialWhatsapp(reservation: Reservation): Promise<boolean> {
@@ -216,39 +218,37 @@ export class ReservationsService {
         return false;
       }
 
-      const sent = await this.whatsappService.sendTemplate(phone, checkinLinkMessage(reservation), {
+      const queued = await this.whatsappOutbox.schedule({
         reservationId: reservation.id,
         kind: 'CHECKIN_LINK',
+        phone,
+        message: checkinLinkMessage(reservation),
       });
-      if (!sent) {
+      if (!queued) {
         await this.eventsService.record(
           reservation.id,
           'INITIAL_WHATSAPP_FAILED',
-          'El mensaje no se envió (ver los logs del API)',
+          'El mensaje no se pudo programar (ver los logs del API)',
         );
         return false;
       }
-
-      await this.prisma.reservation.update({
-        where: { id: reservation.id },
-        data: { confirmationWhatsappSentAt: new Date() },
-      });
-      await this.eventsService.record(reservation.id, 'INITIAL_WHATSAPP_SENT');
       return true;
     } catch (error) {
       this.logger.error(
-        `Failed to send the check-in link over WhatsApp for ${reservation.id}: ${(error as Error).message}`,
+        `Failed to queue the check-in link over WhatsApp for ${reservation.id}: ${(error as Error).message}`,
       );
       return false;
     }
   }
 
-  // Explicit staff-triggered send/resend — always attempts it, even if one already went out.
+  // Explicit staff-triggered send/resend — always queues it, even if one already went out, but
+  // not on top of one still waiting.
   async sendInitialWhatsappById(id: string): Promise<{ sent: boolean; reservation: Reservation }> {
     const reservation = await this.findOne(id);
     if (!reservation.guestPhone) {
       throw new BadRequestException('This reservation has no guest phone to send to');
     }
+    await this.assertNoPendingWhatsapp(id, 'CHECKIN_LINK');
 
     const sent = await this.sendInitialWhatsapp(reservation);
     return { sent, reservation: await this.findOne(id) };
@@ -256,8 +256,8 @@ export class ReservationsService {
 
   // Staff-triggered: asks the guest for the payment over WhatsApp, with the same template as the
   // daily payment reminder (it links to the guest page, which shows the bank details). Turning
-  // "ask for payment" on never sends anything by itself — this does. Counts as that reminder, so
-  // the daily job doesn't repeat it.
+  // "ask for payment" on never sends anything by itself — this does. Once it goes out it counts
+  // as that reminder, so the daily job doesn't repeat it. Queued like every WhatsApp message.
   async sendPaymentRequest(id: string): Promise<{ sent: boolean; reservation: Reservation }> {
     const reservation = await this.findOne(id);
     if (!reservation.guestPhone) {
@@ -269,18 +269,25 @@ export class ReservationsService {
     if (reservation.status === 'CANCELLED' || reservation.status === 'COMPLETED') {
       throw new BadRequestException('This reservation is no longer active');
     }
+    await this.assertNoPendingWhatsapp(id, 'DEPOSIT_REMINDER');
 
-    const sent = await this.whatsappService.sendTemplate(reservation.guestPhone, depositReminderMessage(reservation), {
+    const queued = await this.whatsappOutbox.schedule({
       reservationId: id,
       kind: 'DEPOSIT_REMINDER',
+      phone: reservation.guestPhone,
+      message: depositReminderMessage(reservation),
+      staffRequested: true,
     });
-    if (sent) {
-      await this.prisma.reservation.update({ where: { id }, data: { depositReminderSentAt: new Date() } });
-      await this.eventsService.record(id, 'PAYMENT_REQUEST_SENT');
-    } else {
-      await this.eventsService.record(id, 'PAYMENT_REQUEST_FAILED', 'El mensaje no se envió (ver los logs del API)');
+    if (!queued) {
+      await this.eventsService.record(id, 'PAYMENT_REQUEST_FAILED', 'El mensaje no se pudo programar (ver los logs del API)');
     }
-    return { sent, reservation: await this.findOne(id) };
+    return { sent: queued !== null, reservation: await this.findOne(id) };
+  }
+
+  private async assertNoPendingWhatsapp(id: string, kind: 'CHECKIN_LINK' | 'DEPOSIT_REMINDER'): Promise<void> {
+    if (await this.whatsappOutbox.hasPending(id, kind)) {
+      throw new ConflictException('Ya hay un WhatsApp de este tipo programado: cancelalo o esperá a que se envíe.');
+    }
   }
 
   // Each reservation carries `whatsappIssues`: the WhatsApp messages whose latest send was
@@ -308,6 +315,7 @@ export class ReservationsService {
   async findOneWithWhatsappStatus(id: string) {
     const reservation = await this.findOne(id);
     const whatsappMessages = (await this.whatsappDeliveryService.latestByReservation([id])).get(id) ?? [];
+    const scheduledWhatsappMessages = await this.whatsappOutbox.pendingFor(id);
     // Marketing consent belongs to the guest, but staff look for it on the reservation too.
     const guest = reservation.guestId
       ? await this.prisma.guest.findUnique({ where: { id: reservation.guestId }, select: { marketingConsentAt: true } })
@@ -317,6 +325,8 @@ export class ReservationsService {
       // The only staff reservation response that carries the decrypted document.
       ...this.documentCrypto.toDetailView(reservation),
       whatsappMessages,
+      // Still waiting in the outbox (or going out right now): what staff can cancel.
+      scheduledWhatsappMessages,
       whatsappIssues: computeWhatsappIssues(reservation, whatsappMessages),
     };
   }

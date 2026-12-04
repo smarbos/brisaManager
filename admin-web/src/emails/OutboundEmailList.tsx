@@ -9,6 +9,7 @@ import {
 import { ApiError } from '../api/client';
 import { Alert, Badge, Button } from '../ui';
 import { formatDateTime } from '../lib/date';
+import { sendCountdown } from '../lib/countdown';
 import { outboundEmailKindLabel, outboundEmailStatusLabel, outboundEmailStatusTone } from '../lib/labels';
 
 type Action = 'abort' | 'retry' | 'resend';
@@ -37,19 +38,10 @@ function errorMessage(error: unknown): string {
   return 'No se pudo completar la acción. Por favor, intentá de nuevo.';
 }
 
-function countdown(sendAt: string, now: number): string {
-  const remainingMs = new Date(sendAt).getTime() - now;
-  if (remainingMs <= 0) return 'Se envía en instantes';
-  const totalSeconds = Math.ceil(remainingMs / 1000);
-  const minutes = Math.floor(totalSeconds / 60);
-  const seconds = totalSeconds % 60;
-  return `Se envía en ${minutes}:${String(seconds).padStart(2, '0')}`;
-}
-
 function timing(email: OutboundEmail, now: number): string {
   switch (email.status) {
     case 'SCHEDULED':
-      return countdown(email.sendAt, now);
+      return sendCountdown(email.sendAt, now);
     case 'SENDING':
       return 'Enviando…';
     case 'SENT':

@@ -8,6 +8,11 @@
 // DEFAULT_SEND_DELAY_MS (the server can override it, but production uses the default).
 export const EMAIL_WAIT_MINUTES = 5;
 
+// Every WhatsApp to a guest (link, reminders, payment request) waits this long before it goes out,
+// and can be cancelled on the reservation meanwhile. api: whatsapp-outbox.service.ts
+// DEFAULT_SEND_DELAY_MS (WHATSAPP_SEND_DELAY_MS can override it; production uses the default).
+export const WHATSAPP_WAIT_MINUTES = 5;
+
 // The guest's check-in link stops working this many days after check-out.
 // api: public-reservations.service.ts TOKEN_VALID_DAYS_AFTER_CHECKOUT
 export const GUEST_LINK_DAYS_AFTER_CHECKOUT = 30;

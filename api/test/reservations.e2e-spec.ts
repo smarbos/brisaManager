@@ -7,7 +7,7 @@ import { PrismaService } from '../src/prisma/prisma.service';
 import { AuthService } from '../src/auth/auth.service';
 import { WhatsappService } from '../src/whatsapp/whatsapp.service';
 
-const sendTemplate = jest.fn().mockResolvedValue(true);
+const deliver = jest.fn().mockResolvedValue({ accepted: true, twilioSid: 'SM-e2e', status: 'queued' });
 
 describe('ReservationsController (e2e)', () => {
   let app: INestApplication;
@@ -15,11 +15,12 @@ describe('ReservationsController (e2e)', () => {
   let accessToken: string;
 
   beforeAll(async () => {
-    // This file creates reservations with a guestPhone, which now sends the check-in link
-    // over WhatsApp — stub it so no test ever messages a real number through Twilio.
+    // This file creates reservations with a guestPhone, which queues the check-in link over
+    // WhatsApp. The dispatcher is off under tests, but stub the sender anyway so no test can
+    // ever message a real number through Twilio.
     const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
       .overrideProvider(WhatsappService)
-      .useValue({ sendTemplate, sendMessage: jest.fn().mockResolvedValue(true) })
+      .useValue({ deliver })
       .compile();
     app = moduleRef.createNestApplication();
     app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
@@ -49,6 +50,10 @@ describe('ReservationsController (e2e)', () => {
       select: { id: true },
     });
     await prisma.reservationEvent.deleteMany({
+      where: { reservationId: { in: createdReservations.map((r) => r.id) } },
+    });
+    // And the WhatsApp messages queued for the ones created with a phone.
+    await prisma.whatsappMessage.deleteMany({
       where: { reservationId: { in: createdReservations.map((r) => r.id) } },
     });
     await prisma.reservation.deleteMany({ where: { guestName: 'E2E Guest' } });
@@ -174,28 +179,62 @@ describe('ReservationsController (e2e)', () => {
       return response.body as { id: string; confirmationWhatsappSentAt: string | null };
     }
 
-    it('sends the link on creation when there is a phone', async () => {
-      sendTemplate.mockClear();
+    async function pendingCheckinLinks(reservationId: string) {
+      return prisma.whatsappMessage.findMany({
+        where: { reservationId, kind: 'CHECKIN_LINK', status: 'pending' },
+      });
+    }
 
+    it('queues the link on creation when there is a phone, without sending it yet', async () => {
       const created = await createReservation('+54 9 223 555-1234');
 
-      expect(sendTemplate).toHaveBeenCalledTimes(1);
+      const pending = await pendingCheckinLinks(created.id);
+      expect(pending).toHaveLength(1);
+      expect(pending[0].to).toBe('+54 9 223 555-1234');
+      expect(deliver).not.toHaveBeenCalled();
+      expect(created.confirmationWhatsappSentAt).toBeNull();
       const events = await prisma.reservationEvent.findMany({ where: { reservationId: created.id } });
-      expect(events.map((e) => e.type)).toContain('INITIAL_WHATSAPP_SENT');
+      expect(events.map((e) => e.type)).toContain('WHATSAPP_SCHEDULED');
     });
 
-    it('resends on demand and returns { sent, reservation }', async () => {
+    it('refuses a second link while one is waiting, and queues it again once that one is cancelled', async () => {
       const created = await createReservation('+54 9 223 555-1234');
-      sendTemplate.mockClear();
+      const [pending] = await pendingCheckinLinks(created.id);
+
+      await request(app.getHttpServer())
+        .post(`/reservations/${created.id}/send-initial-whatsapp`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(409);
+
+      const aborted = await request(app.getHttpServer())
+        .post(`/whatsapp-messages/${pending.id}/abort`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(201);
+      expect(aborted.body.status).toBe('aborted');
+
+      await request(app.getHttpServer())
+        .post(`/whatsapp-messages/${pending.id}/abort`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(409);
 
       const response = await request(app.getHttpServer())
         .post(`/reservations/${created.id}/send-initial-whatsapp`)
         .set('Authorization', `Bearer ${accessToken}`)
         .expect(201);
-
-      expect(sendTemplate).toHaveBeenCalledTimes(1);
       expect(response.body.sent).toBe(true);
-      expect(response.body.reservation.confirmationWhatsappSentAt).not.toBeNull();
+      expect(await pendingCheckinLinks(created.id)).toHaveLength(1);
+
+      const detail = await request(app.getHttpServer())
+        .get(`/reservations/${created.id}`)
+        .set('Authorization', `Bearer ${accessToken}`)
+        .expect(200);
+      expect(detail.body.scheduledWhatsappMessages).toEqual([
+        expect.objectContaining({ kind: 'CHECKIN_LINK', status: 'pending' }),
+      ]);
+    });
+
+    it('requires authentication to cancel a WhatsApp message', async () => {
+      await request(app.getHttpServer()).post('/whatsapp-messages/any-id/abort').expect(401);
     });
 
     it('returns 400 for a reservation without a phone', async () => {

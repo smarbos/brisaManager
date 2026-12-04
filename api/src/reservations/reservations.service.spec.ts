@@ -1,6 +1,6 @@
 import { DocumentCryptoService } from '../guest-documents/document-crypto.service';
 import { Test } from '@nestjs/testing';
-import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { ReservationsService } from './reservations.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { ReservationEventsService } from '../reservation-events/reservation-events.service';
@@ -8,7 +8,7 @@ import { EmailService } from '../email/email.service';
 import { ReservationConfirmationService } from '../reservation-confirmation/reservation-confirmation.service';
 import { GoogleCalendarPushService } from '../google-calendar/google-calendar-push.service';
 import { GuestsService } from '../guests/guests.service';
-import { WhatsappService } from '../whatsapp/whatsapp.service';
+import { WhatsappOutboxService } from '../whatsapp/whatsapp-outbox.service';
 import { WhatsappDeliveryService } from '../whatsapp/whatsapp-delivery.service';
 
 describe('ReservationsService', () => {
@@ -31,7 +31,7 @@ describe('ReservationsService', () => {
   let confirmationService: { maybeAutoConfirm: jest.Mock };
   let googleCalendarPushService: { pushReservation: jest.Mock };
   let guestsService: { syncFromReservation: jest.Mock };
-  let whatsappService: { sendTemplate: jest.Mock };
+  let whatsappOutbox: { schedule: jest.Mock; hasPending: jest.Mock; pendingFor: jest.Mock };
   let whatsappDeliveryService: { recordSend: jest.Mock; latestByReservation: jest.Mock };
 
   beforeEach(async () => {
@@ -54,7 +54,11 @@ describe('ReservationsService', () => {
     confirmationService = { maybeAutoConfirm: jest.fn() };
     googleCalendarPushService = { pushReservation: jest.fn() };
     guestsService = { syncFromReservation: jest.fn() };
-    whatsappService = { sendTemplate: jest.fn().mockResolvedValue(true) };
+    whatsappOutbox = {
+      schedule: jest.fn().mockResolvedValue({ id: 'wa-1' }),
+      hasPending: jest.fn().mockResolvedValue(false),
+      pendingFor: jest.fn().mockResolvedValue([]),
+    };
     whatsappDeliveryService = {
       recordSend: jest.fn(),
       latestByReservation: jest.fn().mockResolvedValue(new Map()),
@@ -69,7 +73,7 @@ describe('ReservationsService', () => {
         { provide: ReservationConfirmationService, useValue: confirmationService },
         { provide: GoogleCalendarPushService, useValue: googleCalendarPushService },
         { provide: GuestsService, useValue: guestsService },
-        { provide: WhatsappService, useValue: whatsappService },
+        { provide: WhatsappOutboxService, useValue: whatsappOutbox },
         { provide: WhatsappDeliveryService, useValue: whatsappDeliveryService },
         DocumentCryptoService,
       ],
@@ -785,26 +789,24 @@ describe('ReservationsService', () => {
       confirmationToken: 'tok-1',
     } as never;
 
-    it('sends the check-in link template, stamps confirmationWhatsappSentAt and records the event', async () => {
+    it('queues the check-in link template, leaving the "sent" stamp and event to the actual send', async () => {
       const result = await service.sendInitialWhatsapp(reservation);
 
       expect(result).toBe(true);
-      expect(whatsappService.sendTemplate).toHaveBeenCalledWith(
-        '+5491122334455',
-        expect.objectContaining({
+      expect(whatsappOutbox.schedule).toHaveBeenCalledWith({
+        reservationId: 'res-1',
+        kind: 'CHECKIN_LINK',
+        phone: '+5491122334455',
+        message: expect.objectContaining({
           variables: { '1': 'Jane Doe', '2': '12/12/2026', '3': '15/12/2026', '4': 'tok-1' },
         }),
-        { reservationId: 'res-1', kind: 'CHECKIN_LINK' },
-      );
-      expect(prisma.reservation.update).toHaveBeenCalledWith({
-        where: { id: 'res-1' },
-        data: { confirmationWhatsappSentAt: expect.any(Date) },
       });
-      expect(eventsService.record).toHaveBeenCalledWith('res-1', 'INITIAL_WHATSAPP_SENT');
+      expect(prisma.reservation.update).not.toHaveBeenCalled();
+      expect(eventsService.record).not.toHaveBeenCalledWith('res-1', 'INITIAL_WHATSAPP_SENT');
     });
 
-    it('records a failure without stamping when Twilio does not accept the message', async () => {
-      whatsappService.sendTemplate.mockResolvedValue(false);
+    it('records a failure when the message cannot be queued', async () => {
+      whatsappOutbox.schedule.mockResolvedValue(null);
 
       const result = await service.sendInitialWhatsapp(reservation);
 
@@ -817,7 +819,7 @@ describe('ReservationsService', () => {
       const result = await service.sendInitialWhatsapp({ ...(reservation as object), guestPhone: '12345' } as never);
 
       expect(result).toBe(false);
-      expect(whatsappService.sendTemplate).not.toHaveBeenCalled();
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
       expect(eventsService.record).toHaveBeenCalledWith(
         'res-1',
         'INITIAL_WHATSAPP_FAILED',
@@ -830,8 +832,8 @@ describe('ReservationsService', () => {
       );
     });
 
-    it('resolves to false instead of rejecting when recording the event fails', async () => {
-      eventsService.record.mockRejectedValue(new Error('db down'));
+    it('resolves to false instead of rejecting when queuing throws', async () => {
+      whatsappOutbox.schedule.mockRejectedValue(new Error('db down'));
 
       await expect(service.sendInitialWhatsapp(reservation)).resolves.toBe(false);
     });
@@ -851,10 +853,9 @@ describe('ReservationsService', () => {
 
       await service.create({ ...validDto, guestPhone: '+5491122334455' });
 
-      expect(whatsappService.sendTemplate).toHaveBeenCalledWith('+5491122334455', expect.anything(), {
-        reservationId: '1',
-        kind: 'CHECKIN_LINK',
-      });
+      expect(whatsappOutbox.schedule).toHaveBeenCalledWith(
+        expect.objectContaining({ reservationId: '1', kind: 'CHECKIN_LINK', phone: '+5491122334455' }),
+      );
     });
 
     it('does not send when the new reservation has no phone', async () => {
@@ -862,7 +863,7 @@ describe('ReservationsService', () => {
 
       await service.create(validDto);
 
-      expect(whatsappService.sendTemplate).not.toHaveBeenCalled();
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
     });
   });
 
@@ -876,7 +877,7 @@ describe('ReservationsService', () => {
       await service.create({ ...contactDto, notifyGuest: false });
 
       expect(emailService.sendInitialConfirmationEmail).not.toHaveBeenCalled();
-      expect(whatsappService.sendTemplate).not.toHaveBeenCalled();
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
       expect(prisma.reservation.create.mock.calls[0][0].data).not.toHaveProperty('notifyGuest');
       expect(eventsService.record).toHaveBeenCalledWith(
         '1',
@@ -898,7 +899,7 @@ describe('ReservationsService', () => {
       await service.create({ ...contactDto, notifyGuest: true });
 
       expect(emailService.sendInitialConfirmationEmail).toHaveBeenCalled();
-      expect(whatsappService.sendTemplate).toHaveBeenCalled();
+      expect(whatsappOutbox.schedule).toHaveBeenCalled();
       expect(prisma.reservation.create.mock.calls[0][0].data).not.toHaveProperty('notifyGuest');
     });
   });
@@ -908,7 +909,7 @@ describe('ReservationsService', () => {
       prisma.reservation.findUnique.mockResolvedValue({ id: '1', guestPhone: null });
 
       await expect(service.sendInitialWhatsappById('1')).rejects.toBeInstanceOf(BadRequestException);
-      expect(whatsappService.sendTemplate).not.toHaveBeenCalled();
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
     });
 
     it('sends even if one was already sent, and returns the refreshed reservation', async () => {
@@ -925,8 +926,17 @@ describe('ReservationsService', () => {
 
       const result = await service.sendInitialWhatsappById('1');
 
-      expect(whatsappService.sendTemplate).toHaveBeenCalledTimes(1);
+      expect(whatsappOutbox.schedule).toHaveBeenCalledTimes(1);
       expect(result).toEqual({ sent: true, reservation: existing });
+    });
+
+    it('refuses while a check-in link is still waiting in the outbox', async () => {
+      prisma.reservation.findUnique.mockResolvedValue({ id: '1', guestPhone: '+5491122334455' });
+      whatsappOutbox.hasPending.mockResolvedValue(true);
+
+      await expect(service.sendInitialWhatsappById('1')).rejects.toBeInstanceOf(ConflictException);
+      expect(whatsappOutbox.hasPending).toHaveBeenCalledWith('1', 'CHECKIN_LINK');
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
     });
   });
   describe('findAll WhatsApp issues', () => {
@@ -1042,27 +1052,34 @@ describe('ReservationsService', () => {
       confirmationPaymentReceivedAt: null,
     };
 
-    it('sends the payment template, records it and keeps the daily reminder from repeating it', async () => {
+    it('queues the payment template as a staff request', async () => {
       prisma.reservation.findUnique.mockResolvedValue(reservation);
 
       const result = await service.sendPaymentRequest('res-1');
 
       expect(result.sent).toBe(true);
-      expect(whatsappService.sendTemplate).toHaveBeenCalledWith(
-        '+5491122334455',
-        expect.objectContaining({ variables: { '1': 'María', '2': '10/01/2099', '3': 'tok-1' } }),
-        { reservationId: 'res-1', kind: 'DEPOSIT_REMINDER' },
-      );
-      expect(prisma.reservation.update).toHaveBeenCalledWith({
-        where: { id: 'res-1' },
-        data: { depositReminderSentAt: expect.any(Date) },
+      expect(whatsappOutbox.schedule).toHaveBeenCalledWith({
+        reservationId: 'res-1',
+        kind: 'DEPOSIT_REMINDER',
+        phone: '+5491122334455',
+        message: expect.objectContaining({ variables: { '1': 'María', '2': '10/01/2099', '3': 'tok-1' } }),
+        staffRequested: true,
       });
-      expect(eventsService.record).toHaveBeenCalledWith('res-1', 'PAYMENT_REQUEST_SENT');
+      // Stamped (and PAYMENT_REQUEST_SENT recorded) only once it actually goes out.
+      expect(prisma.reservation.update).not.toHaveBeenCalled();
     });
 
-    it('records a failure without stamping the reminder', async () => {
+    it('refuses while a payment request is still waiting in the outbox', async () => {
       prisma.reservation.findUnique.mockResolvedValue(reservation);
-      whatsappService.sendTemplate.mockResolvedValue(false);
+      whatsappOutbox.hasPending.mockResolvedValue(true);
+
+      await expect(service.sendPaymentRequest('res-1')).rejects.toBeInstanceOf(ConflictException);
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
+    });
+
+    it('records a failure when it cannot be queued', async () => {
+      prisma.reservation.findUnique.mockResolvedValue(reservation);
+      whatsappOutbox.schedule.mockResolvedValue(null);
 
       const result = await service.sendPaymentRequest('res-1');
 
@@ -1081,7 +1098,7 @@ describe('ReservationsService', () => {
       prisma.reservation.findUnique.mockResolvedValue({ ...reservation, ...overrides });
 
       await expect(service.sendPaymentRequest('res-1')).rejects.toThrow(BadRequestException);
-      expect(whatsappService.sendTemplate).not.toHaveBeenCalled();
+      expect(whatsappOutbox.schedule).not.toHaveBeenCalled();
     });
   });
 

@@ -55,6 +55,8 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   PAYMENT_REQUEST_SENT: 'Pedido de pago enviado',
   PAYMENT_REQUEST_FAILED: 'Falló el pedido de pago',
   WHATSAPP_UNDELIVERED: 'WhatsApp no entregado',
+  WHATSAPP_SCHEDULED: 'WhatsApp programado',
+  WHATSAPP_ABORTED: 'WhatsApp cancelado',
   FINAL_EMAIL_SENT: 'Email final enviado',
   FINAL_EMAIL_FAILED: 'Falló el email final',
   CANCELLATION_EMAIL_SENT: 'Email de cancelación enviado',
@@ -114,6 +116,10 @@ export function whatsappKindTitle(kind: WhatsappMessageKind): string {
 }
 
 const WHATSAPP_STATUS_LABELS: Record<string, string> = {
+  // Ours, while it waits in the outbox.
+  pending: 'Programado',
+  dispatching: 'Enviándose',
+  aborted: 'Cancelado, no se envió',
   accepted: 'En cola',
   scheduled: 'En cola',
   queued: 'En cola',

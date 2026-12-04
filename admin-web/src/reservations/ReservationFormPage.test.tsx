@@ -1046,7 +1046,41 @@ describe('ReservationFormPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: /enviar link por whatsapp/i }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/el whatsapp no pudo enviarse/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/el whatsapp no se pudo programar/i);
+  });
+
+  it('lists a waiting WhatsApp with its countdown, hides its send button, and cancels it', async () => {
+    const sendAt = new Date(Date.now() + 4 * 60 * 1000 + 30 * 1000).toISOString();
+    const getSpy = vi
+      .spyOn(reservationsApi, 'getReservation')
+      .mockResolvedValueOnce({
+        ...reservationWithPhone,
+        scheduledWhatsappMessages: [
+          { id: 'wa-1', kind: 'CHECKIN_LINK', status: 'pending', sendAt },
+          { id: 'wa-2', kind: 'DEPOSIT_REMINDER', status: 'pending', sendAt },
+        ],
+      } as never)
+      .mockResolvedValue({ ...reservationWithPhone, scheduledWhatsappMessages: [] } as never);
+    vi.spyOn(reservationsApi, 'listReservationEvents').mockResolvedValue([]);
+    vi.spyOn(reservationImagesApi, 'listReservationImages').mockResolvedValue([]);
+    const abortSpy = vi.spyOn(reservationsApi, 'abortWhatsappMessage').mockResolvedValue({});
+
+    renderReservationPage();
+
+    const row = await screen.findByTestId('scheduled-whatsapp-wa-1');
+    expect(row).toHaveTextContent(/link de check-in/i);
+    expect(row).toHaveTextContent(/se envía en 4:(29|30)/i);
+    expect(screen.getByTestId('scheduled-whatsapp-wa-2')).toHaveTextContent(/recordatorio de pago/i);
+    // A second one can't be queued on top of a waiting one.
+    expect(screen.queryByRole('button', { name: /enviar link por whatsapp/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /enviar pedido de pago por whatsapp/i })).not.toBeInTheDocument();
+
+    fireEvent.click(within(row).getByRole('button', { name: /cancelar envío/i }));
+
+    await waitFor(() => expect(abortSpy).toHaveBeenCalledWith('wa-1'));
+    await waitFor(() => expect(getSpy).toHaveBeenCalledTimes(2));
+    expect(await screen.findByRole('button', { name: /enviar link por whatsapp/i })).toBeInTheDocument();
+    expect(screen.queryByTestId('scheduled-whatsapp-wa-1')).not.toBeInTheDocument();
   });
 
   it('hides the WhatsApp button when the reservation has no phone', async () => {
@@ -1316,7 +1350,7 @@ describe('ReservationFormPage', () => {
 
       fireEvent.click(await screen.findByRole('button', { name: /enviar pedido de pago/i }));
 
-      expect(await screen.findByRole('alert')).toHaveTextContent(/no pudo enviarse/i);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/no se pudo programar/i);
     });
 
     it.each([

@@ -50,6 +50,10 @@ enum ReservationEventType {
   INITIAL_EMAIL_ABORTED
   FINAL_EMAIL_ABORTED
   CANCELLATION_EMAIL_ABORTED
+  // A WhatsApp message entered the 5-minute wait, or staff cancelled it during it. Cover every
+  // WhatsappMessageKind (the detail names which).
+  WHATSAPP_SCHEDULED
+  WHATSAPP_ABORTED
   FIELD_CHANGED
 }
 
@@ -495,17 +499,31 @@ model AmbientDeviceReading {
 // outright (or that never reached it, e.g. an invalid phone) are recorded too, with status
 // "rejected" and no twilioSid — so both kinds of failure surface the same way in the admin.
 model WhatsappMessage {
-  id            String              @id @default(uuid())
-  reservationId String
-  reservation   Reservation         @relation(fields: [reservationId], references: [id])
-  kind          WhatsappMessageKind
-  twilioSid     String?             @unique
+  id               String              @id @default(uuid())
+  reservationId    String
+  reservation      Reservation         @relation(fields: [reservationId], references: [id])
+  kind             WhatsappMessageKind
+  twilioSid        String?             @unique
   // A Twilio MessageStatus value, or "rejected" (ours — Twilio never sends it).
-  status        String
-  errorCode     String?
-  errorMessage  String?
-  createdAt     DateTime            @default(now())
-  updatedAt     DateTime            @updatedAt
+  status           String
+  errorCode        String?
+  errorMessage     String?
+  // The outbox: a message waits in "pending" until sendAt (5 minutes) so staff can cancel it,
+  // then WhatsappDispatcherService sends it — see whatsapp-outbox.ts. What to send is kept here.
+  // Messages from before the outbox have none of these.
+  to               String?
+  contentSid       String?
+  contentVariables String?
+  body             String?
+  // Staff asked for it from the reservation ("Enviar pedido de pago por WhatsApp"), as
+  // opposed to the daily reminder of the same kind: decides which events are recorded.
+  staffRequested   Boolean             @default(false)
+  sendAt           DateTime?
+  sentAt           DateTime?
+  abortedAt        DateTime?
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
   @@index([reservationId, kind, createdAt])
+  @@index([status, sendAt])
 }

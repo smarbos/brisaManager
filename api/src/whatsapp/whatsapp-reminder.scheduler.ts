@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
-import { WhatsappService } from './whatsapp.service';
+import { ABORTED_STATUS, DISPATCHING_STATUS, PENDING_STATUS, WhatsappOutboxService } from './whatsapp-outbox.service';
 import { depositReminderMessage, reservationReminderMessage } from './whatsapp-templates';
 
 function startOfUtcDayOffset(days: number): Date {
@@ -16,7 +16,7 @@ export class WhatsappReminderSchedulerService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly whatsappService: WhatsappService,
+    private readonly whatsappOutbox: WhatsappOutboxService,
     private readonly settingsService: SettingsService,
   ) {}
 
@@ -46,23 +46,23 @@ export class WhatsappReminderSchedulerService {
         status: 'CONFIRMED',
         guestPhone: { not: null },
         reservationReminderSentAt: null,
+        // Not while one is still waiting in the outbox.
+        whatsappMessages: {
+          none: { kind: 'RESERVATION_REMINDER', status: { in: [PENDING_STATUS, DISPATCHING_STATUS] } },
+        },
         checkIn: { gte: targetCheckIn, lt: startOfUtcDayOffset(settings.reservationReminderDaysBefore + 1) },
       },
     });
 
     for (const reservation of reservations) {
       try {
-        const sent = await this.whatsappService.sendTemplate(
-          reservation.guestPhone as string,
-          reservationReminderMessage(reservation),
-          { reservationId: reservation.id, kind: 'RESERVATION_REMINDER' },
-        );
-        if (sent) {
-          await this.prisma.reservation.update({
-            where: { id: reservation.id },
-            data: { reservationReminderSentAt: new Date() },
-          });
-        }
+        // Queued; reservationReminderSentAt is stamped when it actually goes out.
+        await this.whatsappOutbox.schedule({
+          reservationId: reservation.id,
+          kind: 'RESERVATION_REMINDER',
+          phone: reservation.guestPhone as string,
+          message: reservationReminderMessage(reservation),
+        });
       } catch (error) {
         this.logger.error(
           `Failed to send reservation reminder for ${reservation.id}: ${(error as Error).message}`,
@@ -82,6 +82,17 @@ export class WhatsappReminderSchedulerService {
         askForPayment: true,
         confirmationPaymentReceivedAt: null,
         depositReminderSentAt: null,
+        // Not while one is waiting in the outbox (e.g. staff just asked for the payment), and
+        // never again once staff cancelled the automatic one: they decided it shouldn't go.
+        whatsappMessages: {
+          none: {
+            kind: 'DEPOSIT_REMINDER',
+            OR: [
+              { status: { in: [PENDING_STATUS, DISPATCHING_STATUS] } },
+              { status: ABORTED_STATUS, staffRequested: false },
+            ],
+          },
+        },
         // Counted from the first message, email or WhatsApp, so guests with only a phone get it too.
         OR: [
           { confirmationEmailSentAt: { not: null, lte: cutoff } },
@@ -93,17 +104,13 @@ export class WhatsappReminderSchedulerService {
 
     for (const reservation of reservations) {
       try {
-        const sent = await this.whatsappService.sendTemplate(
-          reservation.guestPhone as string,
-          depositReminderMessage(reservation),
-          { reservationId: reservation.id, kind: 'DEPOSIT_REMINDER' },
-        );
-        if (sent) {
-          await this.prisma.reservation.update({
-            where: { id: reservation.id },
-            data: { depositReminderSentAt: new Date() },
-          });
-        }
+        // Queued; depositReminderSentAt is stamped when it actually goes out.
+        await this.whatsappOutbox.schedule({
+          reservationId: reservation.id,
+          kind: 'DEPOSIT_REMINDER',
+          phone: reservation.guestPhone as string,
+          message: depositReminderMessage(reservation),
+        });
       } catch (error) {
         this.logger.error(`Failed to send deposit reminder for ${reservation.id}: ${(error as Error).message}`);
       }
