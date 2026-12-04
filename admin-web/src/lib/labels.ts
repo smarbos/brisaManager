@@ -100,13 +100,13 @@ export function recipientStatusLabel(status: string): string {
 const WHATSAPP_KIND_LABELS: Record<WhatsappMessageKind, string> = {
   CHECKIN_LINK: 'El link de check-in',
   RESERVATION_REMINDER: 'El recordatorio de reserva',
-  DEPOSIT_REMINDER: 'El recordatorio de depósito',
+  DEPOSIT_REMINDER: 'El recordatorio de pago',
 };
 
 const WHATSAPP_KIND_TITLES: Record<WhatsappMessageKind, string> = {
   CHECKIN_LINK: 'Link de check-in',
   RESERVATION_REMINDER: 'Recordatorio de reserva',
-  DEPOSIT_REMINDER: 'Recordatorio de depósito',
+  DEPOSIT_REMINDER: 'Recordatorio de pago',
 };
 
 export function whatsappKindTitle(kind: WhatsappMessageKind): string {

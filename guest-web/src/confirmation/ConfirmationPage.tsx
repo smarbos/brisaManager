@@ -42,6 +42,20 @@ function currentStep(reservation: GuestReservation): Step {
   return 4;
 }
 
+// How step 1 names where the guest booked: "tu reserva de Airbnb", "tu reserva directa"…
+function reservationOrigin(source: GuestReservation['source']): string {
+  switch (source) {
+    case 'BOOKING':
+      return 'tu reserva de Booking.com';
+    case 'AIRBNB':
+      return 'tu reserva de Airbnb';
+    case 'DIRECT':
+      return 'tu reserva directa';
+    default:
+      return 'tu reserva';
+  }
+}
+
 function formatMoney(currency: string, amount: number): string {
   return `${currency} ${amount.toLocaleString('es-AR')}`;
 }
@@ -407,7 +421,8 @@ export function ConfirmationPage() {
               Confirmá tu reserva
             </h2>
             <p className="mt-1 text-sm text-text-muted">
-              Revisá que los datos coincidan con tu reserva de Booking.com y completá tus datos de contacto.
+              Revisá que los datos coincidan con {reservationOrigin(reservation.source)} y completá tus datos de
+              contacto.
             </p>
 
             <div className="mt-4 grid grid-cols-2 gap-4">

@@ -111,7 +111,7 @@ describe('getReservationWarnings — WhatsApp', () => {
     });
 
     expect(warnings).toContain('El link de check-in por WhatsApp no se entregó');
-    expect(warnings).toContain('El recordatorio de depósito por WhatsApp no se entregó');
+    expect(warnings).toContain('El recordatorio de pago por WhatsApp no se entregó');
   });
 
   it('adds nothing without WhatsApp issues', () => {

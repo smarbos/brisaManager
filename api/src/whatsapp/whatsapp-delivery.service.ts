@@ -23,7 +23,7 @@ export type WhatsappSendOutcome =
 const KIND_LABELS: Record<WhatsappMessageKind, string> = {
   CHECKIN_LINK: 'Link de check-in',
   RESERVATION_REMINDER: 'Recordatorio de reserva',
-  DEPOSIT_REMINDER: 'Recordatorio de depósito',
+  DEPOSIT_REMINDER: 'Recordatorio de pago',
 };
 
 @Injectable()

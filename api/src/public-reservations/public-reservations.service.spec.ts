@@ -45,6 +45,7 @@ describe('PublicReservationsService', () => {
     checkIn: inDays(10),
     checkOut: inDays(14),
     paxCount: 2,
+    source: 'AIRBNB',
     totalAmount: 100000,
     currency: 'ARS',
     askForPayment: true,
@@ -128,6 +129,7 @@ describe('PublicReservationsService', () => {
     const result = await service.getByToken('tok-1');
 
     expect(result.guestName).toBe('Jane Doe');
+    expect(result.source).toBe('AIRBNB');
     expect(result.houseRulesText).toBe('No parties.');
     expect(result.paymentInstructions).toBe('Bank X.');
   });

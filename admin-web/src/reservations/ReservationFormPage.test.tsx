@@ -376,7 +376,7 @@ describe('ReservationFormPage', () => {
 
     expect(await screen.findByText(/id de reserva: 1/i)).toBeInTheDocument();
 
-    const button = await screen.findByRole('button', { name: /marcar pago del 30% como recibido/i });
+    const button = await screen.findByRole('button', { name: /marcar pago como recibido/i });
     fireEvent.click(button);
 
     await waitFor(() => expect(markSpy).toHaveBeenCalledWith('1'));
@@ -479,7 +479,7 @@ describe('ReservationFormPage', () => {
     expect(await screen.findByAltText('comprobante.png')).toHaveAttribute('src', 'blob:fake-url');
     expect(screen.getByText('es la seña')).toBeInTheDocument();
 
-    const paymentButtons = screen.getAllByRole('button', { name: /marcar pago del 30% como recibido/i });
+    const paymentButtons = screen.getAllByRole('button', { name: /marcar pago como recibido/i });
     fireEvent.click(paymentButtons[0]);
     await waitFor(() => expect(markPaymentSpy).toHaveBeenCalledWith('1'));
 
@@ -839,10 +839,10 @@ describe('ReservationFormPage', () => {
       </MemoryRouter>,
     );
 
-    const button = await screen.findByRole('button', { name: /marcar pago del 30% como recibido/i });
+    const button = await screen.findByRole('button', { name: /marcar pago como recibido/i });
     fireEvent.click(button);
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/no se pudo marcar el pago del 30%/i);
+    expect(await screen.findByRole('alert')).toHaveTextContent(/no se pudo marcar el pago como recibido/i);
   });
 
   it('shows a warning banner when editing a reservation missing from its channel feed', async () => {

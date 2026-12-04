@@ -289,7 +289,7 @@ export function ReservationFormPage() {
       await markPaymentReceived(id);
       loadReservation();
     } catch {
-      setActionError('No se pudo marcar el pago del 30% como recibido. Por favor, intentá de nuevo.');
+      setActionError('No se pudo marcar el pago como recibido. Por favor, intentá de nuevo.');
     } finally {
       setActionLoading(null);
     }
@@ -811,7 +811,7 @@ export function ReservationFormPage() {
                     loading={actionLoading === 'markPayment'}
                     onClick={handleMarkPaymentReceived}
                   >
-                    Marcar pago del 30% como recibido
+                    Marcar pago como recibido
                   </Button>
                 )}
                 {reservationRecord.askForDeposit && !reservationRecord.depositReceivedAt && (
@@ -926,7 +926,7 @@ export function ReservationFormPage() {
                   <StepIcon done={Boolean(reservationRecord.confirmationPaymentReceivedAt)} />
                   <p className="font-medium text-text">
                     {reservationRecord.askForPayment || reservationRecord.confirmationPaymentReceivedAt
-                      ? `Pago del 30% recibido: ${reservationRecord.confirmationPaymentReceivedAt ? 'Sí' : 'No'}`
+                      ? `Pago recibido: ${reservationRecord.confirmationPaymentReceivedAt ? 'Sí' : 'No'}`
                       : 'Pago de la reserva: no se pide'}
                   </p>
                 </div>
@@ -938,7 +938,7 @@ export function ReservationFormPage() {
                       loading={actionLoading === 'markPayment'}
                       onClick={handleMarkPaymentReceived}
                     >
-                      Marcar pago del 30% como recibido
+                      Marcar pago como recibido
                     </Button>
                   )}
                   {canRequestPayment && (

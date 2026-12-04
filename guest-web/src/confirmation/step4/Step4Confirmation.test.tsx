@@ -10,6 +10,7 @@ const reservation: GuestReservation = {
   checkIn: '2026-03-01',
   checkOut: '2026-03-05',
   paxCount: 2,
+  source: 'BOOKING' as const,
   totalAmount: 100000,
   confirmationPaymentAmount: 30000,
   confirmationPaymentPercentage: 30,

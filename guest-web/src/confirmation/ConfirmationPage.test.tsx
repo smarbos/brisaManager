@@ -13,6 +13,7 @@ const baseReservation = {
   checkIn: '2026-03-01',
   checkOut: '2026-03-05',
   paxCount: 2,
+  source: 'BOOKING' as const,
   totalAmount: 100000,
   confirmationPaymentAmount: 30000,
   confirmationPaymentPercentage: 30,
@@ -82,6 +83,21 @@ describe('ConfirmationPage', () => {
     // Step 2/3 content shouldn't be visible yet
     expect(screen.queryByText(/reglas de la casa/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/pago y garantía/i)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ['BOOKING', 'tu reserva de Booking.com'],
+    ['AIRBNB', 'tu reserva de Airbnb'],
+    ['DIRECT', 'tu reserva directa'],
+    ['OTHER', 'tu reserva'],
+  ] as const)('names where a %s reservation was booked on step 1', async (source, origin) => {
+    vi.spyOn(publicApi, 'getReservationByToken').mockResolvedValue({ ...baseReservation, source });
+
+    renderAt('tok-1');
+
+    expect(
+      await screen.findByText(`Revisá que los datos coincidan con ${origin} y completá tus datos de contacto.`),
+    ).toBeInTheDocument();
   });
 
   it('hides the total-stay amount on step 1 when no total is known yet', async () => {

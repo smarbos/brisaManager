@@ -72,6 +72,8 @@ export class PublicReservationsService {
       checkIn: reservation.checkIn,
       checkOut: reservation.checkOut,
       paxCount: reservation.paxCount,
+      // Where it was booked, so the guest page can name it ("tu reserva de Airbnb").
+      source: reservation.source,
       // Cast from Prisma's Decimal: left as-is, it serializes to a JSON *string*, which
       // silently breaks guest-web's `amount.toLocaleString('es-AR')` (a string's
       // toLocaleString() just falls back to toString(), no thousands separators) —

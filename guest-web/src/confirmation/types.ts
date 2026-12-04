@@ -3,6 +3,8 @@ export interface GuestReservation {
   checkIn: string;
   checkOut: string;
   paxCount: number;
+  // Where the reservation was booked.
+  source: 'BOOKING' | 'AIRBNB' | 'DIRECT' | 'OTHER';
   totalAmount: number;
   confirmationPaymentAmount: number;
   // null when the admin configured a fixed amount instead of a percentage for this fee.
