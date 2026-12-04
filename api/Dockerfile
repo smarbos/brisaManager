@@ -13,7 +13,11 @@ FROM base AS build
 RUN npm ci
 COPY . .
 RUN npx prisma generate
-RUN npm run build
+# The TypeScript build needs ~450 MB of V8 heap. Node's default heap limit scales with the
+# machine's RAM, and on the small production server it sits right about there, so the build
+# died with "JavaScript heap out of memory" once the codebase grew a little. A fixed limit
+# makes it independent of the host (it's a ceiling, not a reservation).
+RUN NODE_OPTIONS=--max-old-space-size=1536 npm run build
 
 FROM node:20-alpine AS prod
 WORKDIR /app
